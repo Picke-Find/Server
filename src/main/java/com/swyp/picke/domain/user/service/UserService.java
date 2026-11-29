@@ -22,7 +22,12 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -91,6 +96,33 @@ public class UserService {
         UserProfile profile = findUserProfile(user.getId());
         String characterType = profile.getCharacterType() != null ? profile.getCharacterType().name() : null;
         return new UserSummary(user.getUserTag(), profile.getNickname(), characterType);
+    }
+
+    /**
+     * 목록 화면용 작성자 요약을 한 번에 조회한다 (users 1번 + user_profiles 1번).
+     * findSummaryById 와 같게, 유저나 프로필이 없는 id 가 섞여 있으면 USER_NOT_FOUND 를 던진다.
+     */
+    public Map<Long, UserSummary> findSummariesByIds(Collection<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ids = userIds.stream().distinct().toList();
+        Map<Long, User> users = userRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(User::getId, Function.identity()));
+        Map<Long, UserProfile> profiles = userProfileRepository.findAllByUserIdIn(ids).stream()
+                .collect(Collectors.toMap(profile -> profile.getUser().getId(), Function.identity(), (a, b) -> a));
+
+        Map<Long, UserSummary> summaries = new HashMap<>();
+        for (Long id : ids) {
+            User user = users.get(id);
+            UserProfile profile = profiles.get(id);
+            if (user == null || profile == null) {
+                throw new CustomException(ErrorCode.USER_NOT_FOUND);
+            }
+            String characterType = profile.getCharacterType() != null ? profile.getCharacterType().name() : null;
+            summaries.put(id, new UserSummary(user.getUserTag(), profile.getNickname(), characterType));
+        }
+        return summaries;
     }
 
     public User findCurrentUser() {
