@@ -13,10 +13,22 @@ import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface BattleRepository extends JpaRepository<Battle, Long> {
+
+    /**
+     * 참여자 수를 DB 에서 바로 1 올린다.
+     * 엔티티 값을 +1 해서 저장하면, 같은 트랜잭션의 크레딧 쿼리(clearAutomatically)가 엔티티를 떼어 내 저장이 빠지거나
+     * 동시 요청끼리 서로 덮어쓸 수 있어 쿼리로 처리한다.
+     */
+    @Transactional
+    @Modifying(flushAutomatically = true)
+    @Query("update Battle b set b.totalParticipantsCount = coalesce(b.totalParticipantsCount, 0) + 1 where b.id = :battleId")
+    int increaseParticipantCount(@Param("battleId") Long battleId);
 
     // 1. EDITOR PICK
     @Query("SELECT battle FROM Battle battle " +
