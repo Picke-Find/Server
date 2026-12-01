@@ -100,7 +100,9 @@ public class SecurityConfig {
                 "http://localhost:8080",
                 "https://picke.store",
                 "https://www.picke.store",
-                "https://dev.picke.store"
+                "https://dev.picke.store",
+                "https://picke.pages.dev",
+                "https://preview.picke.pages.dev"
         ));
 
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
