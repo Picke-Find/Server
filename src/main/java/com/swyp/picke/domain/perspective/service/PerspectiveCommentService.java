@@ -39,8 +39,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 의견 댓글 서비스. 댓글은 부모 의견의 class_id 를 그대로 물려받는다.
@@ -163,15 +166,24 @@ public class PerspectiveCommentService {
         // 클래스 댓글이면 작성자를 클래스 표시 이름으로 보여주고, 나간·내보낸 멤버의 댓글은 뺀다
         Map<Long, String> classNames = classDisplayNameResolver.resolve(classroom,
                 comments.stream().map(c -> c.getUser().getId()).distinct().toList());
-        List<CommentListResponse.Item> items = comments.stream()
+        List<PerspectiveComment> visible = comments.stream()
                 .filter(c -> !c.isHidden())
                 .filter(c -> ClassDisplayNameResolver.isVisible(classroom, classNames, c.getUser().getId()))
+                .toList();
+        // 작성자·입장·좋아요 여부는 항목마다 조회하지 않고 한 번에 가져온다
+        List<Long> authorIds = visible.stream().map(c -> c.getUser().getId()).distinct().toList();
+        Map<Long, UserSummary> authors = userQueryService.findSummariesByIds(authorIds);
+        Map<Long, BattleOption> stances = BattleVoteService.findPostVoteOptionsByUserIds(battleId, authorIds, classroom);
+        Set<Long> likedIds = findLikedCommentIds(userId, visible);
+        Map<String, String> characterImageUrls = new HashMap<>();
+        List<CommentListResponse.Item> items = visible.stream()
                 .map(c -> {
-                    UserSummary user = userQueryService.findSummaryById(c.getUser().getId());
-                    String characterImageUrl = resolveCharacterImageUrl(user.characterType());
+                    UserSummary user = authors.get(c.getUser().getId());
+                    String characterImageUrl = characterImageUrl(characterImageUrls, user.characterType());
                     String name = classNames.getOrDefault(c.getUser().getId(), user.nickname());
-                    String stance = resolveStance(battleId, c.getUser().getId(), classroom);
-                    boolean isLiked = commentLikeRepository.existsByCommentAndUserId(c, userId);
+                    BattleOption stanceOption = stances.get(c.getUser().getId());
+                    String stance = stanceOption != null ? BattleOptionDisplay.opinion(stanceOption) : null;
+                    boolean isLiked = likedIds.contains(c.getId());
                     return new CommentListResponse.Item(
                             c.getId(),
                             new CommentListResponse.UserSummary(ClassDisplayNameResolver.userTagOf(classroom, user.userTag()), name, user.characterType(), characterImageUrl),
@@ -233,6 +245,22 @@ public class PerspectiveCommentService {
     }
 
     /** 댓글 작성자의 사후투표 입장. 클래스 의견이면 같은 클래스 안의 투표만 본다 */
+    private Set<Long> findLikedCommentIds(Long userId, List<PerspectiveComment> comments) {
+        if (userId == null || comments.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(commentLikeRepository.findLikedCommentIds(
+                userId, comments.stream().map(PerspectiveComment::getId).toList()));
+    }
+
+    /** 같은 캐릭터는 presigned URL 을 한 번만 만든다 (null 캐릭터는 null) */
+    private String characterImageUrl(Map<String, String> cache, String characterType) {
+        if (characterType == null || characterType.isBlank()) {
+            return null;
+        }
+        return cache.computeIfAbsent(characterType, this::resolveCharacterImageUrl);
+    }
+
     private String resolveStance(Long battleId, Long authorId, Classroom classroom) {
         Long postVoteOptionId = BattleVoteService.findPostVoteOptionId(battleId, authorId, classroom);
         if (postVoteOptionId == null) {

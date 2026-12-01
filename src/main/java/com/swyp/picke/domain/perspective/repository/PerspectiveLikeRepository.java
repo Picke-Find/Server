@@ -8,16 +8,20 @@ import com.swyp.picke.domain.perspective.repository.projection.WeeklyPerspective
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 public interface PerspectiveLikeRepository extends JpaRepository<PerspectiveLike, Long> {
 
     boolean existsByPerspectiveAndUserId(Perspective perspective, Long userId);
+
+    // 목록 화면: 이 유저가 좋아요한 관점 id 만 한 번에 가져온다
+    @Query("select l.perspective.id from PerspectiveLike l where l.user.id = :userId and l.perspective.id in :perspectiveIds")
+    List<Long> findLikedPerspectiveIds(@Param("userId") Long userId, @Param("perspectiveIds") Collection<Long> perspectiveIds);
 
     Optional<PerspectiveLike> findByPerspectiveAndUserId(Perspective perspective, Long userId);
 

@@ -41,8 +41,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 의견(Perspective) 서비스.
@@ -168,14 +171,21 @@ public class PerspectiveService {
         // 클래스 의견이면 작성자를 클래스 표시 이름으로 보여주고, 나간·내보낸 멤버의 의견은 뺀다
         Map<Long, String> classNames = classDisplayNameResolver.resolve(classroom,
                 perspectives.stream().map(p -> p.getUser().getId()).distinct().toList());
-        List<PerspectiveListResponse.Item> items = perspectives.stream()
+        List<Perspective> visible = perspectives.stream()
                 .filter(p -> ClassDisplayNameResolver.isVisible(classroom, classNames, p.getUser().getId()))
+                .toList();
+        // 작성자·좋아요 여부는 항목마다 조회하지 않고 한 번에 가져온다
+        Map<Long, UserSummary> authors = userQueryService.findSummariesByIds(
+                visible.stream().map(p -> p.getUser().getId()).toList());
+        Set<Long> likedIds = findLikedPerspectiveIds(userId, visible);
+        Map<String, String> characterImageUrls = new HashMap<>();
+        List<PerspectiveListResponse.Item> items = visible.stream()
                 .map(p -> {
-                    UserSummary user = userQueryService.findSummaryById(p.getUser().getId());
-                    String characterImageUrl = resolveCharacterImageUrl(user.characterType());
+                    UserSummary user = authors.get(p.getUser().getId());
+                    String characterImageUrl = characterImageUrl(characterImageUrls, user.characterType());
                     String name = classNames.getOrDefault(p.getUser().getId(), user.nickname());
                     BattleOption option = p.getOption();
-                    boolean isLiked = perspectiveLikeRepository.existsByPerspectiveAndUserId(p, userId);
+                    boolean isLiked = likedIds.contains(p.getId());
                     return new PerspectiveListResponse.Item(
                             p.getId(),
                             new PerspectiveListResponse.UserSummary(ClassDisplayNameResolver.userTagOf(classroom, user.userTag()), name, user.characterType(), characterImageUrl),
@@ -251,10 +261,11 @@ public class PerspectiveService {
         String characterImageUrl = resolveCharacterImageUrl(user.characterType());
         String name = classDisplayNameResolver.nameOf(classroom, userId, user.nickname());
 
+        Set<Long> likedIds = findLikedPerspectiveIds(userId, perspectives);
         return perspectives.stream()
                 .map(perspective -> {
                     BattleOption option = perspective.getOption();
-                    boolean isLiked = perspectiveLikeRepository.existsByPerspectiveAndUserId(perspective, userId);
+                    boolean isLiked = likedIds.contains(perspective.getId());
                     return new MyPerspectiveResponse(
                             perspective.getId(),
                             new MyPerspectiveResponse.UserSummary(ClassDisplayNameResolver.userTagOf(classroom, user.userTag()), name, user.characterType(), characterImageUrl),
@@ -313,6 +324,22 @@ public class PerspectiveService {
             throw new CustomException(ErrorCode.BATTLE_OPTION_NOT_FOUND);
         }
         return option;
+    }
+
+    private Set<Long> findLikedPerspectiveIds(Long userId, List<Perspective> perspectives) {
+        if (userId == null || perspectives.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(perspectiveLikeRepository.findLikedPerspectiveIds(
+                userId, perspectives.stream().map(Perspective::getId).toList()));
+    }
+
+    /** 같은 캐릭터는 presigned URL 을 한 번만 만든다 (null 캐릭터는 null) */
+    private String characterImageUrl(Map<String, String> cache, String characterType) {
+        if (characterType == null || characterType.isBlank()) {
+            return null;
+        }
+        return cache.computeIfAbsent(characterType, this::resolveCharacterImageUrl);
     }
 
     private String resolveCharacterImageUrl(String characterType) {

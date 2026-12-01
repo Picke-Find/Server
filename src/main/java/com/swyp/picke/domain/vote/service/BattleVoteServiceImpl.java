@@ -31,6 +31,7 @@ import com.swyp.picke.global.infra.s3.util.ResourceUrlProvider;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.List;
 import com.swyp.picke.domain.classroom.enums.ClassMemberStatus;
 import java.util.HashMap;
@@ -96,6 +97,22 @@ public class BattleVoteServiceImpl implements BattleVoteService {
         return battleVoteRepository.findByBattleAndUserAndClassroom(battle, user, classroom)
                 .map(vote -> vote.getPostVoteOption() != null ? vote.getPostVoteOption().getId() : null)
                 .orElse(null);
+    }
+
+    @Override
+    public Map<Long, BattleOption> findPostVoteOptionsByUserIds(Long battleId, Collection<Long> userIds, Classroom classroom) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ids = userIds.stream().distinct().toList();
+        List<BattleVote> votes = classroom == null
+                ? battleVoteRepository.findPostVotesByBattleIdAndUserIdsInGeneral(battleId, ids)
+                : battleVoteRepository.findPostVotesByBattleIdAndUserIdsInClass(battleId, ids, classroom);
+        Map<Long, BattleOption> result = new HashMap<>();
+        for (BattleVote vote : votes) {
+            result.putIfAbsent(vote.getUser().getId(), vote.getPostVoteOption());
+        }
+        return result;
     }
 
     @Override

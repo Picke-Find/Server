@@ -29,6 +29,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -179,6 +180,42 @@ class UserServiceTest {
         assertThat(result.getPrinciple()).isEqualTo(10);
         assertThat(result.getReason()).isEqualTo(20);
         assertThat(result.getIdeal()).isEqualTo(60);
+    }
+
+    @Test
+    @DisplayName("작성자 요약을 users·user_profiles 한 번씩만 조회해 id별로 돌려준다")
+    void findSummariesByIds_returns_map_in_two_queries() {
+        User user1 = createUser(1L, "tag-1");
+        User user2 = createUser(2L, "tag-2");
+        when(userRepository.findAllById(List.of(1L, 2L))).thenReturn(List.of(user1, user2));
+        when(userProfileRepository.findAllByUserIdIn(List.of(1L, 2L))).thenReturn(List.of(
+                createProfile(user1, "하나", CharacterType.OWL),
+                createProfile(user2, "둘", CharacterType.FOX)));
+
+        Map<Long, UserSummary> summaries = userService.findSummariesByIds(List.of(1L, 2L, 1L));
+
+        assertThat(summaries).hasSize(2);
+        assertThat(summaries.get(1L)).isEqualTo(new UserSummary("tag-1", "하나", "OWL"));
+        assertThat(summaries.get(2L)).isEqualTo(new UserSummary("tag-2", "둘", "FOX"));
+    }
+
+    @Test
+    @DisplayName("작성자 요약 일괄 조회도 프로필이 없는 유저가 섞이면 USER_NOT_FOUND 를 던진다")
+    void findSummariesByIds_throws_when_profile_missing() {
+        User user1 = createUser(1L, "tag-1");
+        when(userRepository.findAllById(List.of(1L))).thenReturn(List.of(user1));
+        when(userProfileRepository.findAllByUserIdIn(List.of(1L))).thenReturn(List.of());
+
+        assertThatThrownBy(() -> userService.findSummariesByIds(List.of(1L)))
+                .isInstanceOf(CustomException.class)
+                .satisfies(ex -> assertThat(((CustomException) ex).getErrorCode()).isEqualTo(ErrorCode.USER_NOT_FOUND));
+    }
+
+    @Test
+    @DisplayName("빈 목록이면 조회하지 않고 빈 맵을 돌려준다")
+    void findSummariesByIds_empty() {
+        assertThat(userService.findSummariesByIds(List.of())).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(userRepository, userProfileRepository);
     }
 
     private User createUser(Long id, String userTag) {

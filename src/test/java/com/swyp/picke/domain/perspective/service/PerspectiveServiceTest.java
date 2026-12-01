@@ -9,6 +9,7 @@ import com.swyp.picke.domain.perspective.dto.request.CreatePerspectiveRequest;
 import com.swyp.picke.domain.perspective.dto.response.CreatePerspectiveResponse;
 import com.swyp.picke.domain.perspective.dto.response.MyPerspectiveResponse;
 import com.swyp.picke.domain.perspective.dto.response.PerspectiveDetailResponse;
+import com.swyp.picke.domain.perspective.dto.response.PerspectiveListResponse;
 import com.swyp.picke.domain.perspective.entity.Perspective;
 import com.swyp.picke.domain.perspective.repository.PerspectiveCommentRepository;
 import com.swyp.picke.domain.perspective.repository.PerspectiveLikeRepository;
@@ -23,6 +24,7 @@ import com.swyp.picke.domain.vote.service.BattleVoteService;
 import com.swyp.picke.global.infra.s3.service.S3PresignedUrlService;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -146,6 +148,49 @@ class PerspectiveServiceTest {
 
         assertThat(responses).hasSize(2);
         assertThat(responses).extracting(MyPerspectiveResponse::perspectiveId).containsExactly(2L, 1L);
+    }
+
+    @Test
+    @DisplayName("관점 목록은 작성자와 좋아요 여부를 항목마다 조회하지 않고 한 번에 가져온다")
+    void getPerspectives_loads_authors_and_likes_in_batch() {
+        Battle battle = battle(100L);
+        BattleOption option = option(10L, battle, BattleOptionLabel.A, "예술이다");
+        User author1 = user(1L);
+        User author2 = user(2L);
+
+        Perspective first = Perspective.builder().battle(battle).user(author1).option(option).content("첫 번째").build();
+        ReflectionTestUtils.setField(first, "id", 11L);
+        ReflectionTestUtils.setField(first, "createdAt", java.time.LocalDateTime.now());
+        Perspective second = Perspective.builder().battle(battle).user(author2).option(option).content("두 번째").build();
+        ReflectionTestUtils.setField(second, "id", 12L);
+        ReflectionTestUtils.setField(second, "createdAt", java.time.LocalDateTime.now().minusMinutes(1));
+
+        when(battleService.findById(100L)).thenReturn(battle);
+        when(perspectiveRepository.findByBattleIdAndClassroomAndStatusOrderByCreatedAtDesc(
+                org.mockito.ArgumentMatchers.eq(100L), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq(com.swyp.picke.domain.perspective.enums.PerspectiveStatus.PUBLISHED),
+                org.mockito.ArgumentMatchers.any()))
+                .thenReturn(List.of(first, second));
+        when(userQueryService.findSummariesByIds(List.of(1L, 2L))).thenReturn(Map.of(
+                1L, new UserSummary("user-1", "하나", "OWL"),
+                2L, new UserSummary("user-2", "둘", "OWL")));
+        when(perspectiveLikeRepository.findLikedPerspectiveIds(1L, List.of(11L, 12L))).thenReturn(List.of(12L));
+        when(s3PresignedUrlService.generatePresignedUrl(anyString())).thenReturn("character-url");
+
+        PerspectiveListResponse response = perspectiveService.getPerspectives(100L, 1L, null, null, null, null);
+
+        assertThat(response.items()).hasSize(2);
+        assertThat(response.items().get(0).user().nickname()).isEqualTo("하나");
+        assertThat(response.items().get(0).isLiked()).isFalse();
+        assertThat(response.items().get(0).isMyPerspective()).isTrue();
+        assertThat(response.items().get(1).user().nickname()).isEqualTo("둘");
+        assertThat(response.items().get(1).isLiked()).isTrue();
+        assertThat(response.items().get(1).user().characterImageUrl()).isEqualTo("character-url");
+        org.mockito.Mockito.verify(userQueryService, org.mockito.Mockito.never()).findSummaryById(org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verify(perspectiveLikeRepository, org.mockito.Mockito.never())
+                .existsByPerspectiveAndUserId(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        // 같은 캐릭터는 presigned URL 을 한 번만 만든다
+        org.mockito.Mockito.verify(s3PresignedUrlService, org.mockito.Mockito.times(1)).generatePresignedUrl(anyString());
     }
 
     private Battle battle(Long id) {

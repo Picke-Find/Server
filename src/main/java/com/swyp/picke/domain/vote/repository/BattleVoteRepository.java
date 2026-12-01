@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,6 +28,19 @@ public interface BattleVoteRepository extends JpaRepository<BattleVote, Long> {
     // ===== 일반 배틀 전용 (class_id IS NULL) =====
 
     List<BattleVote> findAllByBattleAndClassroomIsNull(Battle battle);
+
+    // 댓글 목록: 작성자들의 사후투표 선택지를 한 번에 (일반 배틀)
+    @Query("SELECT v FROM BattleVote v JOIN FETCH v.postVoteOption " +
+            "WHERE v.battle.id = :battleId AND v.user.id IN :userIds AND v.classroom IS NULL")
+    List<BattleVote> findPostVotesByBattleIdAndUserIdsInGeneral(@Param("battleId") Long battleId,
+                                                                @Param("userIds") Collection<Long> userIds);
+
+    // 댓글 목록: 작성자들의 사후투표 선택지를 한 번에 (클래스)
+    @Query("SELECT v FROM BattleVote v JOIN FETCH v.postVoteOption " +
+            "WHERE v.battle.id = :battleId AND v.user.id IN :userIds AND v.classroom = :classroom")
+    List<BattleVote> findPostVotesByBattleIdAndUserIdsInClass(@Param("battleId") Long battleId,
+                                                              @Param("userIds") Collection<Long> userIds,
+                                                              @Param("classroom") Classroom classroom);
 
     Optional<BattleVote> findByBattleIdAndUserIdAndClassroomIsNull(Long battleId, Long userId);
 
