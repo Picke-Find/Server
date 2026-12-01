@@ -4,6 +4,7 @@ import com.swyp.picke.domain.battle.entity.Battle;
 import com.swyp.picke.domain.battle.entity.BattleOption;
 import com.swyp.picke.domain.battle.repository.BattleOptionRepository;
 import com.swyp.picke.domain.battle.repository.BattleOptionTagRepository;
+import com.swyp.picke.domain.battle.repository.BattleRepository;
 import com.swyp.picke.domain.battle.service.BattleService;
 import com.swyp.picke.domain.classroom.entity.Classroom;
 import com.swyp.picke.domain.tag.enums.TagType;
@@ -56,6 +57,7 @@ public class BattleVoteServiceImpl implements BattleVoteService {
 
     private final BattleVoteRepository battleVoteRepository;
     private final BattleService battleService;
+    private final BattleRepository battleRepository;
     private final BattleOptionRepository battleOptionRepository;
     private final BattleOptionTagRepository battleOptionTagRepository;
     private final UserRepository userRepository;
@@ -194,7 +196,8 @@ public class BattleVoteServiceImpl implements BattleVoteService {
             vote = BattleVote.createPreVote(user, battle, classroom, option);
             battleVoteRepository.save(vote);
             if (classroom == null) {
-                battle.addParticipant();
+                // 위 크레딧 차감이 영속성 컨텍스트를 비우므로 battle 엔티티 대신 쿼리로 올린다
+                battleRepository.increaseParticipantCount(battle.getId());
             }
         }
 

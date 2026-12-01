@@ -6,6 +6,7 @@ import com.swyp.picke.domain.battle.enums.BattleOptionLabel;
 import com.swyp.picke.domain.battle.enums.BattleStatus;
 import com.swyp.picke.domain.battle.repository.BattleOptionRepository;
 import com.swyp.picke.domain.battle.repository.BattleOptionTagRepository;
+import com.swyp.picke.domain.battle.repository.BattleRepository;
 import com.swyp.picke.domain.battle.entity.BattleOptionTag;
 import com.swyp.picke.domain.battle.service.BattleService;
 import com.swyp.picke.domain.tag.entity.Tag;
@@ -51,6 +52,9 @@ class BattleVoteServiceImplTest {
 
     @Mock
     private BattleService battleService;
+
+    @Mock
+    private BattleRepository battleRepository;
 
     @Mock
     private BattleOptionRepository battleOptionRepository;
@@ -104,6 +108,7 @@ class BattleVoteServiceImplTest {
 
         assertThat(response.status()).isEqualTo(UserBattleStep.PRE_VOTE);
         verify(creditService).addCredit(10L, CreditType.BATTLE_ENTRY, 100L);
+        verify(battleRepository).increaseParticipantCount(100L);
         verify(userBattleService).upsertStep(user, battle, null, UserBattleStep.PRE_VOTE);
     }
 
@@ -173,6 +178,7 @@ class BattleVoteServiceImplTest {
         assertThat(response.status()).isEqualTo(UserBattleStep.PRE_VOTE);
         assertThat(vote.getPreVoteOption()).isEqualTo(newOption);
         verify(creditService, never()).addCredit(10L, CreditType.BATTLE_ENTRY, 100L);
+        verify(battleRepository, never()).increaseParticipantCount(100L);
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.swyp.picke.domain.battle.service;
 
 import com.swyp.picke.domain.battle.entity.Battle;
 import com.swyp.picke.domain.battle.entity.BattleOption;
+import com.swyp.picke.domain.battle.repository.BattleRepository;
 import com.swyp.picke.domain.perspective.entity.Perspective;
 import com.swyp.picke.domain.perspective.repository.PerspectiveRepository;
 import com.swyp.picke.domain.perspective.service.GptPerspectiveGenerationService;
@@ -28,6 +29,7 @@ import java.util.concurrent.ThreadLocalRandom;
 public class BattleAutoSeedService {
 
     private final UserRepository userRepository;
+    private final BattleRepository battleRepository;
     private final BattleVoteRepository battleVoteRepository;
     private final UserBattleService userBattleService;
     private final PerspectiveRepository perspectiveRepository;
@@ -77,7 +79,7 @@ public class BattleAutoSeedService {
 
                 userBattleService.upsertStep(bot, battle, UserBattleStep.COMPLETED);
 
-                battle.addParticipant();
+                battleRepository.increaseParticipantCount(battle.getId());
 
                 String content = gptPerspectiveGenerationService.generate(battle, postOption);
 
