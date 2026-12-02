@@ -37,7 +37,7 @@ class BattleParticipantCountRepositoryTest {
 
         battleRepository.increaseParticipantCount(battleId);
         battleRepository.increaseParticipantCount(battleId);
-        battle.increaseViewCount(); // battle 전체 행 update 가 나간다
+        battle.updateAudioDuration(120); // battle 전체 행 update 가 나간다
         em.flush();
 
         assertThat(participantsInDb(battleId)).isEqualTo(2L);
