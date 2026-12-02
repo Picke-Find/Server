@@ -4,6 +4,7 @@ import com.swyp.picke.domain.battle.entity.Battle;
 import com.swyp.picke.domain.battle.entity.BattleOption;
 import com.swyp.picke.domain.battle.repository.BattleOptionRepository;
 import com.swyp.picke.domain.battle.repository.BattleOptionTagRepository;
+import com.swyp.picke.domain.battle.repository.BattleRepository;
 import com.swyp.picke.domain.battle.service.BattleService;
 import com.swyp.picke.domain.classroom.entity.Classroom;
 import com.swyp.picke.domain.tag.enums.TagType;
@@ -31,6 +32,7 @@ import com.swyp.picke.global.infra.s3.util.ResourceUrlProvider;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.List;
 import com.swyp.picke.domain.classroom.enums.ClassMemberStatus;
 import java.util.HashMap;
@@ -56,6 +58,7 @@ public class BattleVoteServiceImpl implements BattleVoteService {
 
     private final BattleVoteRepository battleVoteRepository;
     private final BattleService battleService;
+    private final BattleRepository battleRepository;
     private final BattleOptionRepository battleOptionRepository;
     private final BattleOptionTagRepository battleOptionTagRepository;
     private final UserRepository userRepository;
@@ -96,6 +99,22 @@ public class BattleVoteServiceImpl implements BattleVoteService {
         return battleVoteRepository.findByBattleAndUserAndClassroom(battle, user, classroom)
                 .map(vote -> vote.getPostVoteOption() != null ? vote.getPostVoteOption().getId() : null)
                 .orElse(null);
+    }
+
+    @Override
+    public Map<Long, BattleOption> findPostVoteOptionsByUserIds(Long battleId, Collection<Long> userIds, Classroom classroom) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ids = userIds.stream().distinct().toList();
+        List<BattleVote> votes = classroom == null
+                ? battleVoteRepository.findPostVotesByBattleIdAndUserIdsInGeneral(battleId, ids)
+                : battleVoteRepository.findPostVotesByBattleIdAndUserIdsInClass(battleId, ids, classroom);
+        Map<Long, BattleOption> result = new HashMap<>();
+        for (BattleVote vote : votes) {
+            result.putIfAbsent(vote.getUser().getId(), vote.getPostVoteOption());
+        }
+        return result;
     }
 
     @Override
@@ -194,7 +213,8 @@ public class BattleVoteServiceImpl implements BattleVoteService {
             vote = BattleVote.createPreVote(user, battle, classroom, option);
             battleVoteRepository.save(vote);
             if (classroom == null) {
-                battle.addParticipant();
+                // 위 크레딧 차감이 영속성 컨텍스트를 비우므로 battle 엔티티 대신 쿼리로 올린다
+                battleRepository.increaseParticipantCount(battle.getId());
             }
         }
 

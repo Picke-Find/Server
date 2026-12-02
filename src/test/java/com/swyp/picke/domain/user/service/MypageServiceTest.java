@@ -50,6 +50,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -264,7 +265,6 @@ class MypageServiceTest {
         when(battleQueryService.findOptionsByIds(List.of(optionId))).thenReturn(Map.of(optionId, option));
         when(voteQueryService.findPostVoteOptionsByBattleIds(1L, List.of(battleId)))
                 .thenReturn(Map.of(battleId, commentOption));
-        when(userService.findSummaryById(1L)).thenReturn(new UserSummary("tag", "nick", "OWL"));
 
         ContentActivityListResponse response = mypageService.getContentActivities(null, null, ActivityType.COMMENT);
 
@@ -277,8 +277,8 @@ class MypageServiceTest {
         assertThat(response.items().get(0).voteSide()).isEqualTo(VoteSide.CON);
         assertThat(response.items().get(0).optionTitle()).isEqualTo("B");
         assertThat(response.items().get(0).createdAt()).isEqualTo(commentCreatedAt);
-        verify(userService).findSummaryById(1L);
-        verify(userService, never()).findSummaryById(2L);
+        // 내 활동은 프로필 한 번으로 작성자를 만들고, 항목마다 작성자를 조회하지 않는다
+        verify(userService, never()).findSummaryById(any());
     }
 
     @Test
@@ -324,7 +324,6 @@ class MypageServiceTest {
         when(perspectiveQueryService.countUserPerspectives(1L)).thenReturn(1L);
         when(battleQueryService.findBattlesByIds(List.of(battleId))).thenReturn(Map.of(battleId, battle));
         when(battleQueryService.findOptionsByIds(List.of(optionId))).thenReturn(Map.of(optionId, option));
-        when(userService.findSummaryById(1L)).thenReturn(new UserSummary("tag", "nick", "OWL"));
 
         ContentActivityListResponse response = mypageService.getContentActivities(null, null, ActivityType.COMMENT);
 
@@ -364,7 +363,7 @@ class MypageServiceTest {
         when(perspectiveQueryService.countUserLikes(1L)).thenReturn(1L);
         when(battleQueryService.findBattlesByIds(List.of(battleId))).thenReturn(Map.of(battleId, battle));
         when(battleQueryService.findOptionsByIds(List.of(optionId))).thenReturn(Map.of(optionId, option));
-        when(userService.findSummaryById(1L)).thenReturn(new UserSummary("tag", "nick", "OWL"));
+        when(userService.findSummariesByIds(List.of(1L))).thenReturn(Map.of(1L, new UserSummary("tag", "nick", "OWL")));
 
         ContentActivityListResponse response = mypageService.getContentActivities(null, null, ActivityType.LIKE);
 

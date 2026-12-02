@@ -46,7 +46,9 @@ public class Battle extends BaseEntity {
     @Column(name = "view_count")
     private Integer viewCount = 0;
 
-    @Column(name = "total_participants")
+    // 참여자 수는 BattleRepository.increaseParticipantCount 로만 올린다.
+    // 엔티티 저장(변경 감지) 때 예전 값으로 덮어쓰지 않도록 update 대상에서 뺀다.
+    @Column(name = "total_participants", updatable = false)
     private Long totalParticipantsCount = 0L;
 
     @Column(name = "target_date")
@@ -198,10 +200,6 @@ public class Battle extends BaseEntity {
 
     public void increaseViewCount() {
         this.viewCount = (this.viewCount == null ? 0 : this.viewCount) + 1;
-    }
-
-    public void addParticipant() {
-        this.totalParticipantsCount = (this.totalParticipantsCount == null ? 0L : this.totalParticipantsCount) + 1;
     }
 
     public void updateAudioDuration(Integer audioDuration) {

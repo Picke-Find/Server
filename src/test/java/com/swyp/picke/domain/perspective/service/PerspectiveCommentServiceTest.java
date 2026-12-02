@@ -21,6 +21,7 @@ import com.swyp.picke.domain.vote.service.BattleVoteService;
 import com.swyp.picke.global.infra.s3.service.S3PresignedUrlService;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -98,10 +99,9 @@ class PerspectiveCommentServiceTest {
         when(perspectiveRepository.findById(1000L)).thenReturn(Optional.of(perspective));
         when(commentRepository.findByPerspectiveOrderByCreatedAtDesc(eq(perspective), any(Pageable.class)))
                 .thenReturn(List.of(comment));
-        when(userQueryService.findSummaryById(2L)).thenReturn(new UserSummary("user-2", "nick", "OWL"));
+        when(userQueryService.findSummariesByIds(List.of(2L))).thenReturn(Map.of(2L, new UserSummary("user-2", "nick", "OWL")));
         when(s3PresignedUrlService.generatePresignedUrl(anyString())).thenReturn("character-url");
-        when(battleVoteService.findPostVoteOptionId(100L, 2L, null)).thenReturn(11L);
-        when(battleService.findOptionById(11L)).thenReturn(votedOption);
+        when(battleVoteService.findPostVoteOptionsByUserIds(100L, List.of(2L), null)).thenReturn(Map.of(2L, votedOption));
 
         CommentListResponse response = commentService.getComments(1000L, 1L, null, null);
 

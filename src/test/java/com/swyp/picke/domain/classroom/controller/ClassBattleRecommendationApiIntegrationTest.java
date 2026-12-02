@@ -201,10 +201,10 @@ class ClassBattleRecommendationApiIntegrationTest {
                 .status(status)
                 .creatorType(creatorType)
                 .build();
-        for (int i = 0; i < participants; i++) {
-            battle.addParticipant();
-        }
         battle = battleRepository.save(battle);
+        for (int i = 0; i < participants; i++) {
+            battleRepository.increaseParticipantCount(battle.getId());
+        }
         battleIds.add(battle.getId());
         battleOptionRepository.save(BattleOption.builder()
                 .battle(battle).title("찬성").stance("찬성 근거").representative("칸트").displayOrder(1).build());

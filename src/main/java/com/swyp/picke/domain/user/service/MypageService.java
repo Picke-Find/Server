@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.stream.Stream;
 import java.util.Map;
@@ -196,8 +197,11 @@ public class MypageService {
         List<PerspectiveComment> comments = perspectiveQueryService.findUserComments(user.getId(), limit);
         List<Perspective> myPerspectives = perspectiveQueryService.findUserPerspectives(user.getId(), limit);
 
+        // 댓글·관점 활동의 작성자는 모두 나 자신이라 한 번만 조회한다
         UserProfile profile = userService.findUserProfile(user.getId());
         String myCharacterImageUrl = resolveCharacterImageUrl(profile.getCharacterType());
+        UserSummary me = new UserSummary(user.getUserTag(), profile.getNickname(),
+                profile.getCharacterType() != null ? profile.getCharacterType().name() : null);
 
         List<Perspective> lookupTargets = new ArrayList<>(comments.stream().map(PerspectiveComment::getPerspective).toList());
         lookupTargets.addAll(myPerspectives);
@@ -214,14 +218,14 @@ public class MypageService {
                 .map(comment -> {
                     Perspective p = comment.getPerspective();
                     return toActivityItem(comment.getId().toString(), ActivityType.COMMENT, p,
-                            comment.getUser().getId(),
+                            me,
                             battleMap.get(p.getBattle().getId()), commentOptionMap.get(p.getBattle().getId()),
                             comment.getContent(), comment.getLikeCount(), comment.getCreatedAt(), myCharacterImageUrl);
                 });
 
         Stream<ContentActivityListResponse.ContentActivityItem> perspectiveItems = myPerspectives.stream()
                 .map(p -> toActivityItem(p.getId().toString(), ActivityType.PERSPECTIVE, p,
-                        p.getUser().getId(),
+                        me,
                         battleMap.get(p.getBattle().getId()), optionMap.get(p.getOption().getId()),
                         p.getContent(), p.getLikeCount(), p.getCreatedAt(), myCharacterImageUrl));
 
@@ -245,14 +249,20 @@ public class MypageService {
         List<Perspective> perspectives = likes.stream().map(PerspectiveLike::getPerspective).toList();
         Map<Long, Battle> battleMap = loadBattles(perspectives);
         Map<Long, BattleOption> optionMap = loadOptions(perspectives);
+        // 좋아요한 관점의 작성자는 한 번에 조회한다
+        Map<Long, UserSummary> authors = userService.findSummariesByIds(
+                perspectives.stream().map(p -> p.getUser().getId()).toList());
+        Map<String, String> characterImageUrls = new HashMap<>();
 
         List<ContentActivityListResponse.ContentActivityItem> items = likes.stream()
                 .map(like -> {
                     Perspective p = like.getPerspective();
-                    UserSummary perspectiveAuthor = userService.findSummaryById(p.getUser().getId());
-                    String authorCharacterImageUrl = resolveCharacterImageUrl(perspectiveAuthor.characterType());
+                    UserSummary perspectiveAuthor = authors.get(p.getUser().getId());
+                    String authorCharacterImageUrl = perspectiveAuthor.characterType() == null
+                            ? null
+                            : characterImageUrls.computeIfAbsent(perspectiveAuthor.characterType(), this::resolveCharacterImageUrl);
                     return toActivityItem(like.getId().toString(), ActivityType.LIKE, p,
-                            p.getUser().getId(),
+                            perspectiveAuthor,
                             battleMap.get(p.getBattle().getId()), optionMap.get(p.getOption().getId()),
                             p.getContent(), p.getLikeCount(), like.getCreatedAt(), authorCharacterImageUrl);
                 })
@@ -265,11 +275,10 @@ public class MypageService {
 
     private ContentActivityListResponse.ContentActivityItem toActivityItem(
             String activityId, ActivityType activityType, Perspective perspective,
-            Long authorUserId,
+            UserSummary author,
             Battle battle, BattleOption option, String content, int likeCount, LocalDateTime createdAt,
             String characterImageUrl) {
 
-        UserSummary author = userService.findSummaryById(authorUserId);
         ContentActivityListResponse.AuthorInfo authorInfo = new ContentActivityListResponse.AuthorInfo(
                 author.userTag(),
                 author.nickname(),
