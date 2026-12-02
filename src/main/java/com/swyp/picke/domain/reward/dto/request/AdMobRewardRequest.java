@@ -56,14 +56,7 @@ public record AdMobRewardRequest(
 
     @JsonIgnore
     public RewardItem getRewardType() {
-        if (this.reward_item == null || this.reward_item.isBlank()) {
-            return RewardItem.POINT;
-        }
-        try {
-            if (this.reward_item == null) return RewardItem.POINT;
-            return RewardItem.POINT; // 실서비스 안전을 위해 POINT로 고정하거나 로직 유지
-        } catch (Exception e) {
-            return RewardItem.POINT;
-        }
+        // 실서비스 안전을 위해 reward_item 값과 상관없이 POINT 로 고정한다
+        return RewardItem.POINT;
     }
 }

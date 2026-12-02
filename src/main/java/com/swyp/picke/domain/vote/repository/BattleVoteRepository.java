@@ -116,7 +116,16 @@ public interface BattleVoteRepository extends JpaRepository<BattleVote, Long> {
             "AND v.preVoteOption <> v.postVoteOption")
     long countOpinionChangesByUserId(@Param("userId") Long userId);
 
-    List<BattleVote> findByUserIdAndClassroomIsNull(Long userId);
+    // 리캡 승률용: 내가 사후투표한 일반 배틀과 선택지 [battleId, postVoteOptionId]
+    @Query("SELECT v.battle.id, v.postVoteOption.id FROM BattleVote v " +
+            "WHERE v.user.id = :userId AND v.classroom IS NULL AND v.postVoteOption IS NOT NULL")
+    List<Object[]> findPostVoteOptionIdsByUserId(@Param("userId") Long userId);
+
+    // 리캡 승률용: 배틀별·선택지별 일반 사후투표 수 [battleId, postVoteOptionId, count]
+    @Query("SELECT v.battle.id, v.postVoteOption.id, COUNT(v) FROM BattleVote v " +
+            "WHERE v.battle.id IN :battleIds AND v.classroom IS NULL AND v.postVoteOption IS NOT NULL " +
+            "GROUP BY v.battle.id, v.postVoteOption.id")
+    List<Object[]> countPostVotesByBattleIdsGroupByOption(@Param("battleIds") Collection<Long> battleIds);
 
     // MypageService: 철학자 유형 산출용 - 최초 N개 투표 조회 (생성순)
     @Query("SELECT v FROM BattleVote v JOIN FETCH v.battle WHERE v.user.id = :userId AND v.classroom IS NULL ORDER BY v.createdAt ASC")

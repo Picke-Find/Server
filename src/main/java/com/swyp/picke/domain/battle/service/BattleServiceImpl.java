@@ -165,10 +165,7 @@ public class BattleServiceImpl implements BattleService {
 
     private List<TodayBattleResponse> loadTodayPicks(int limit) {
         int safeLimit = Math.max(1, limit);
-        LocalDate today = LocalDate.now();
-        ensureTodayPicks(today, safeLimit);
-
-        List<Battle> battles = battleRepository.findTodayPicks(today, PageRequest.of(0, safeLimit));
+        List<Battle> battles = ensureTodayPicks(LocalDate.now(), safeLimit);
         return convertToTodayResponses(battles);
     }
 
@@ -229,16 +226,19 @@ public class BattleServiceImpl implements BattleService {
         return new TodayBattleListResponse(items, items.size());
     }
 
-    private void ensureTodayPicks(LocalDate today, int requiredCount) {
+    /** 오늘의 픽이 모자라면 자동으로 배정하고, 오늘의 픽을 돌려준다. 이미 채워져 있으면 조회 1번으로 끝난다 */
+    private List<Battle> ensureTodayPicks(LocalDate today, int requiredCount) {
         List<Battle> todays = battleRepository.findTodayPicks(today, PageRequest.of(0, requiredCount));
         int missingCount = requiredCount - todays.size();
-        if (missingCount <= 0) return;
+        if (missingCount <= 0) return todays;
 
         List<Battle> candidates = battleRepository.findAutoAssignableTodayPicks(today, PageRequest.of(0, missingCount));
+        if (candidates.isEmpty()) return todays;
         for (Battle candidate : candidates) {
             candidate.updateTargetDate(today);
             notifyNewBattleAfterCommit(candidate);
         }
+        return battleRepository.findTodayPicks(today, PageRequest.of(0, requiredCount));
     }
 
     @Override
@@ -255,12 +255,8 @@ public class BattleServiceImpl implements BattleService {
 
         Optional<BattleVote> optionalVote = battleVoteRepository.findByBattleIdAndUserIdWithOption(battleId, currentUserId);
         VoteSide voteStatus = optionalVote
-                .map(BattleVote -> {
-                    if (BattleVote.getPostVoteOption() != null) {
-                        return BattleOptionDisplay.voteSide(BattleVote.getPostVoteOption());
-                    }
-                    return null;
-                })
+                .map(BattleVote::getPostVoteOption)
+                .map(BattleOptionDisplay::voteSide)
                 .orElse(null);
 
         return buildUserDetail(battle, battle.getTotalParticipantsCount(), voteStatus, currentStep);
@@ -294,38 +290,6 @@ public class BattleServiceImpl implements BattleService {
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
 
         return userBattleService.getUserBattleStatus(user, battle);
-    }
-
-    @Override
-    @Transactional
-    public BattleVoteResponse BattleVote(Long battleId, Long optionId) {
-        Battle battle = findPublishedById(battleId);
-        BattleOption newOption = battleOptionRepository.findById(optionId)
-                .orElseThrow(() -> new CustomException(ErrorCode.BATTLE_OPTION_NOT_FOUND));
-
-        Long currentUserId = SecurityUtil.getCurrentUserId();
-        User user = userRepository.findById(currentUserId)
-                .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
-
-        battleVoteRepository.save(BattleVote.builder()
-                .user(user)
-                .battle(battle)
-                .preVoteOption(newOption)
-                .isTtsListened(false)
-                .build());
-
-        userBattleService.upsertStep(user, battle, UserBattleStep.PRE_VOTE);
-        List<OptionStatResponse> results = calculateOptionStats(battle);
-        return new BattleVoteResponse(battle.getId(), newOption.getId(), battle.getTotalParticipantsCount(), results);
-    }
-
-    private List<OptionStatResponse> calculateOptionStats(Battle battle) {
-        return battleOptionRepository.findByBattle(battle).stream().map(option -> {
-            Long voteCount = option.getVoteCount() == null ? 0L : option.getVoteCount();
-            Long totalCount = battle.getTotalParticipantsCount() == null ? 0L : battle.getTotalParticipantsCount();
-            Double ratio = (totalCount == 0L) ? 0.0 : Math.round((double) voteCount / totalCount * 1000) / 10.0;
-            return new OptionStatResponse(option.getId(), option.getTitle(), voteCount, ratio);
-        }).toList();
     }
 
     @Override
