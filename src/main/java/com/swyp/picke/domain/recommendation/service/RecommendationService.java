@@ -4,7 +4,6 @@ import com.swyp.picke.domain.battle.entity.Battle;
 import com.swyp.picke.domain.battle.entity.BattleOption;
 import com.swyp.picke.domain.battle.entity.BattleTag;
 import com.swyp.picke.domain.battle.repository.BattleOptionRepository;
-import com.swyp.picke.domain.battle.repository.BattleOptionTagRepository;
 import com.swyp.picke.domain.battle.repository.BattleRepository;
 import com.swyp.picke.domain.battle.repository.BattleTagRepository;
 import com.swyp.picke.domain.battle.service.BattleService;
@@ -22,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -35,9 +35,8 @@ public class RecommendationService {
     private final BattleService battleService;
     private final BattleRepository battleRepository;
     private final BattleOptionRepository battleOptionRepository;
-    private final BattleOptionTagRepository battleOptionTagRepository;
     private final BattleTagRepository battleTagRepository;
-    private final BattleVoteRepository BattleVoteRepository;
+    private final BattleVoteRepository battleVoteRepository;
     private final UserService userService;
     private final ResourceUrlProvider urlProvider;
 
@@ -48,47 +47,57 @@ public class RecommendationService {
         PhilosopherType myType = userService.getPhilosopherType(userId);
         PhilosopherType oppositeType = myType.getWorstMatch();
 
-        // 현재 유저가 이미 참여한 배틀 ID 목록 (제외 대상)
-        List<Long> excludeBattleIds = BattleVoteRepository.findParticipatedBattleIdsByUserId(userId);
-        if (excludeBattleIds.isEmpty()) excludeBattleIds = List.of(-1L);
+        // 제외 대상: 이미 참여한 배틀 + 지금 보고 있는 배틀
+        List<Long> excludeBattleIds = new ArrayList<>(battleVoteRepository.findParticipatedBattleIdsByUserId(userId));
+        excludeBattleIds.add(battleId);
 
-        List<Long> sameTypeUserIds = findUserIdsByPhilosopherType(myType);
-        List<Long> oppositeTypeUserIds = findUserIdsByPhilosopherType(oppositeType);
+        // 같은 유형 유저들이 참여한 배틀 중 인기 점수순 (Score = V*1.0 + C*1.5 + Vw*0.2)
+        List<Battle> sameBattles = findBattles(findUserIdsByPhilosopherType(myType), excludeBattleIds, SAME_TYPE_COUNT);
 
-        // 같은 유형 유저들이 참여한 배틀 후보 ID
-        List<Long> sameCandidateIds = sameTypeUserIds.isEmpty()
-                ? List.of()
-                : BattleVoteRepository.findParticipatedBattleIdsByUserIds(sameTypeUserIds);
-
-        // 반대 유형 유저들이 참여한 배틀 후보 ID
-        List<Long> oppositeCandidateIds = oppositeTypeUserIds.isEmpty()
-                ? List.of()
-                : BattleVoteRepository.findParticipatedBattleIdsByUserIds(oppositeTypeUserIds);
-
-        // 인기 점수 기준 배틀 조회 (Score = V*1.0 + C*1.5 + Vw*0.2)
-        // 철학자 유형 로직 미구현 시 인기 배틀로 폴백
-        List<Battle> sameBattles = sameCandidateIds.isEmpty()
-                ? battleRepository.findPopularBattlesExcluding(excludeBattleIds, PageRequest.of(0, SAME_TYPE_COUNT))
-                : battleRepository.findRecommendedBattles(sameCandidateIds, excludeBattleIds, PageRequest.of(0, SAME_TYPE_COUNT));
-
-        List<Battle> oppositeBattles = oppositeCandidateIds.isEmpty()
-                ? battleRepository.findPopularBattlesExcluding(excludeBattleIds, PageRequest.of(0, OPPOSITE_TYPE_COUNT))
-                : battleRepository.findRecommendedBattles(oppositeCandidateIds, excludeBattleIds, PageRequest.of(0, OPPOSITE_TYPE_COUNT));
+        // 앞에서 고른 배틀은 반대 유형 조회에서 다시 나오지 않게 뺀다
+        sameBattles.forEach(battle -> excludeBattleIds.add(battle.getId()));
+        List<Battle> oppositeBattles = findBattles(findUserIdsByPhilosopherType(oppositeType), excludeBattleIds, OPPOSITE_TYPE_COUNT);
 
         List<Battle> result = new ArrayList<>();
         result.addAll(sameBattles);
         result.addAll(oppositeBattles);
 
-        List<RecommendationListResponse.Item> items = result.stream()
-                .map(this::toItem)
-                .collect(Collectors.toList());
-
-        return new RecommendationListResponse(items, null, false);
+        return new RecommendationListResponse(toItems(result), null, false);
     }
 
-    private RecommendationListResponse.Item toItem(Battle battle) {
-        List<BattleOption> options = battleOptionRepository.findByBattle(battle);
+    /**
+     * 해당 유형 유저들이 참여한 배틀 중 인기 점수순으로 고른다.
+     * 철학자 유형 로직이 아직 없어 후보가 비면 전체 인기 배틀로 대신한다.
+     */
+    private List<Battle> findBattles(List<Long> typeUserIds, List<Long> excludeBattleIds, int count) {
+        List<Long> candidateIds = typeUserIds.isEmpty()
+                ? List.of()
+                : battleVoteRepository.findParticipatedBattleIdsByUserIds(typeUserIds);
+        PageRequest page = PageRequest.of(0, count);
+        return new ArrayList<>(candidateIds.isEmpty()
+                ? battleRepository.findPopularBattlesExcluding(excludeBattleIds, page)
+                : battleRepository.findRecommendedBattles(candidateIds, excludeBattleIds, page));
+    }
 
+    /** 추천 배틀들의 선택지·카테고리 태그를 한 번씩만 조회해 응답으로 만든다 */
+    private List<RecommendationListResponse.Item> toItems(List<Battle> battles) {
+        if (battles.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<BattleOption>> optionsByBattleId = battleOptionRepository.findByBattleIn(battles).stream()
+                .collect(Collectors.groupingBy(option -> option.getBattle().getId()));
+        Map<Long, List<BattleTag>> tagsByBattleId = battleTagRepository.findByBattleIn(battles).stream()
+                .collect(Collectors.groupingBy(battleTag -> battleTag.getBattle().getId()));
+
+        return battles.stream()
+                .map(battle -> toItem(
+                        battle,
+                        optionsByBattleId.getOrDefault(battle.getId(), List.of()),
+                        tagsByBattleId.getOrDefault(battle.getId(), List.of())))
+                .toList();
+    }
+
+    private RecommendationListResponse.Item toItem(Battle battle, List<BattleOption> options, List<BattleTag> battleTags) {
         List<RecommendationListResponse.OptionSummary> optionSummaries = options.stream()
                 .map(opt -> new RecommendationListResponse.OptionSummary(
                         opt.getId(),
@@ -102,7 +111,7 @@ public class RecommendationService {
                 ))
                 .toList();
 
-        List<RecommendationListResponse.TagSummary> tagSummaries = battleTagRepository.findByBattle(battle).stream()
+        List<RecommendationListResponse.TagSummary> tagSummaries = battleTags.stream()
                 .map(BattleTag::getTag)
                 .filter(tag -> tag.getType() == TagType.CATEGORY)
                 .map(tag -> new RecommendationListResponse.TagSummary(tag.getId(), tag.getName()))
