@@ -4,6 +4,7 @@ import com.swyp.picke.domain.battle.entity.BattleOption;
 import com.swyp.picke.domain.user.enums.VoteSide;
 import com.swyp.picke.domain.vote.entity.BattleVote;
 import com.swyp.picke.domain.vote.repository.BattleVoteRepository;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -63,33 +64,44 @@ public class VoteQueryService {
         return battleVoteRepository.countOpinionChangesByUserId(userId);
     }
 
+    /**
+     * 배틀 승률(%): 내가 사후투표한 일반 배틀 중, 내 선택지의 사후투표 수가 나머지 선택지 합보다 많은 배틀의 비율.
+     * 동점은 승리로 보지 않는다. 투표 수는 votes 테이블에서 집계한다 (battle_options.vote_count 는 배틀 투표에 쓰이지 않음).
+     */
     public int calculateBattleWinRate(Long userId) {
-        List<BattleVote> postVotes = battleVoteRepository.findByUserIdAndClassroomIsNull(userId).stream()
-                .filter(v -> v.getPostVoteOption() != null)
-                .toList();
-
-        if (postVotes.isEmpty()) {
+        Map<Long, Long> myOptionByBattleId = new HashMap<>();
+        for (Object[] row : battleVoteRepository.findPostVoteOptionIdsByUserId(userId)) {
+            myOptionByBattleId.put((Long) row[0], (Long) row[1]);
+        }
+        if (myOptionByBattleId.isEmpty()) {
             return 0;
         }
 
-        long wins = postVotes.stream()
-                .filter(v -> {
-                    BattleOption myOption = v.getPostVoteOption();
-                    BattleOption otherOption = v.getPreVoteOption();
-                    if (myOption.getId().equals(otherOption.getId())) {
-                        long totalVotes = v.getBattle().getTotalParticipantsCount();
-                        return myOption.getVoteCount() > totalVotes - myOption.getVoteCount();
-                    }
-                    return myOption.getVoteCount() > otherOption.getVoteCount();
+        Map<Long, Long> totalByBattleId = new HashMap<>();
+        Map<Long, Long> mineByBattleId = new HashMap<>();
+        for (Object[] row : battleVoteRepository.countPostVotesByBattleIdsGroupByOption(myOptionByBattleId.keySet())) {
+            Long battleId = (Long) row[0];
+            Long optionId = (Long) row[1];
+            long count = ((Number) row[2]).longValue();
+            totalByBattleId.merge(battleId, count, Long::sum);
+            if (optionId.equals(myOptionByBattleId.get(battleId))) {
+                mineByBattleId.put(battleId, count);
+            }
+        }
+
+        long wins = myOptionByBattleId.keySet().stream()
+                .filter(battleId -> {
+                    long mine = mineByBattleId.getOrDefault(battleId, 0L);
+                    long others = totalByBattleId.getOrDefault(battleId, 0L) - mine;
+                    return mine > others;
                 })
                 .count();
 
-        return (int) (wins * 100 / postVotes.size());
+        return (int) (wins * 100 / myOptionByBattleId.size());
     }
 
     public List<Long> findParticipatedBattleIds(Long userId) {
-        return battleVoteRepository.findByUserIdAndClassroomIsNull(userId).stream()
-                .map(v -> v.getBattle().getId())
+        return battleVoteRepository.findParticipatedBattleIdsByUserId(userId).stream()
                 .distinct()
                 .toList();
     }
