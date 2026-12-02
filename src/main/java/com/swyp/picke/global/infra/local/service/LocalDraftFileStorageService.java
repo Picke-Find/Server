@@ -4,6 +4,7 @@ import com.swyp.picke.global.common.exception.CustomException;
 import com.swyp.picke.global.common.exception.ErrorCode;
 import com.swyp.picke.global.infra.s3.enums.FileCategory;
 import com.swyp.picke.global.infra.s3.service.S3UploadService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.PathResource;
 import org.springframework.core.io.Resource;
@@ -19,6 +20,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.Optional;
 import java.util.UUID;
 
+@Slf4j
 @Service
 public class LocalDraftFileStorageService {
 
@@ -141,8 +143,9 @@ public class LocalDraftFileStorageService {
         Path localPath = resolvePath(normalized);
         try {
             Files.deleteIfExists(localPath);
-        } catch (IOException ignored) {
-            // Draft file cleanup failure should not break content save/update flow.
+        } catch (IOException e) {
+            // 초안 파일 정리 실패로 콘텐츠 저장·수정 흐름을 깨지 않는다. 남은 파일을 찾을 수 있게 로그만 남긴다.
+            log.warn("[LocalDraft] 초안 파일 삭제 실패 path={} error={}", localPath, e.getMessage());
         }
     }
 

@@ -9,7 +9,6 @@ import com.swyp.picke.domain.admin.dto.battle.response.AdminBattleDetailResponse
 import com.swyp.picke.domain.battle.dto.response.BattleListResponse;
 import com.swyp.picke.domain.battle.dto.response.BattleScenarioResponse;
 import com.swyp.picke.domain.battle.dto.response.BattleUserDetailResponse;
-import com.swyp.picke.domain.battle.dto.response.BattleVoteResponse;
 import com.swyp.picke.domain.battle.dto.response.TodayBattleListResponse;
 import com.swyp.picke.domain.battle.dto.response.TodayBattleResponse;
 import com.swyp.picke.domain.battle.entity.Battle;
@@ -48,8 +47,6 @@ public interface BattleService {
 
     /** 조회수·현재 로그인 사용자와 무관하게, 주어진 투표 상태·단계·참여자 수로 배틀 상세를 조립한다 (클래스 배틀 상세에서 재사용) */
     BattleUserDetailResponse buildUserDetail(Battle battle, Long participantsCount, VoteSide voteSide, UserBattleStep step);
-
-    BattleVoteResponse BattleVote(Long battleId, Long optionId);
 
     BattleScenarioResponse getBattleScenario(Long battleId);
 

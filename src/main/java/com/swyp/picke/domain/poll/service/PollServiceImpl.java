@@ -78,8 +78,7 @@ public class PollServiceImpl implements PollService {
         int safeLimit = Math.max(1, limit);
         LocalDate today = LocalDate.now();
 
-        ensureTodayPicks(today, safeLimit);
-        return pollRepository.findTodayPicks(PollStatus.PUBLISHED, today, PageRequest.of(0, safeLimit));
+        return ensureTodayPicks(today, safeLimit);
     }
 
     @Override
@@ -241,19 +240,22 @@ public class PollServiceImpl implements PollService {
         }
     }
 
-    private void ensureTodayPicks(LocalDate today, int requiredCount) {
+    /** 오늘의 픽이 모자라면 자동으로 배정하고, 오늘의 픽을 돌려준다. 이미 채워져 있으면 조회 1번으로 끝난다 */
+    private List<Poll> ensureTodayPicks(LocalDate today, int requiredCount) {
         List<Poll> todays = pollRepository.findTodayPicks(PollStatus.PUBLISHED, today, PageRequest.of(0, requiredCount));
         int missingCount = requiredCount - todays.size();
-        if (missingCount <= 0) return;
+        if (missingCount <= 0) return todays;
 
         List<Poll> candidates = pollRepository.findAutoAssignableTodayPicks(
                 PollStatus.PUBLISHED,
                 today,
                 PageRequest.of(0, missingCount)
         );
+        if (candidates.isEmpty()) return todays;
         for (Poll candidate : candidates) {
             candidate.update(null, null, today, null);
         }
+        return pollRepository.findTodayPicks(PollStatus.PUBLISHED, today, PageRequest.of(0, requiredCount));
     }
 }
 

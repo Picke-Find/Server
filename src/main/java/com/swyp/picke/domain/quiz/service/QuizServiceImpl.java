@@ -78,8 +78,7 @@ public class QuizServiceImpl implements QuizService {
         int safeLimit = Math.max(1, limit);
         LocalDate today = LocalDate.now();
 
-        ensureTodayPicks(today, safeLimit);
-        return quizRepository.findTodayPicks(QuizStatus.PUBLISHED, today, PageRequest.of(0, safeLimit));
+        return ensureTodayPicks(today, safeLimit);
     }
 
     @Override
@@ -243,19 +242,22 @@ public class QuizServiceImpl implements QuizService {
         }
     }
 
-    private void ensureTodayPicks(LocalDate today, int requiredCount) {
+    /** 오늘의 픽이 모자라면 자동으로 배정하고, 오늘의 픽을 돌려준다. 이미 채워져 있으면 조회 1번으로 끝난다 */
+    private List<Quiz> ensureTodayPicks(LocalDate today, int requiredCount) {
         List<Quiz> todays = quizRepository.findTodayPicks(QuizStatus.PUBLISHED, today, PageRequest.of(0, requiredCount));
         int missingCount = requiredCount - todays.size();
-        if (missingCount <= 0) return;
+        if (missingCount <= 0) return todays;
 
         List<Quiz> candidates = quizRepository.findAutoAssignableTodayPicks(
                 QuizStatus.PUBLISHED,
                 today,
                 PageRequest.of(0, missingCount)
         );
+        if (candidates.isEmpty()) return todays;
         for (Quiz candidate : candidates) {
             candidate.update(null, today, null);
         }
+        return quizRepository.findTodayPicks(QuizStatus.PUBLISHED, today, PageRequest.of(0, requiredCount));
     }
 }
 
