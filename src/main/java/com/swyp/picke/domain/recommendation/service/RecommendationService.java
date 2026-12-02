@@ -31,6 +31,7 @@ public class RecommendationService {
 
     private static final int SAME_TYPE_COUNT = 3;
     private static final int OPPOSITE_TYPE_COUNT = 2;
+    private static final int TOTAL_COUNT = SAME_TYPE_COUNT + OPPOSITE_TYPE_COUNT;
 
     private final BattleService battleService;
     private final BattleRepository battleRepository;
@@ -61,8 +62,24 @@ public class RecommendationService {
         List<Battle> result = new ArrayList<>();
         result.addAll(sameBattles);
         result.addAll(oppositeBattles);
+        result.addAll(fillWithParticipatedBattles(battleId, result));
 
         return new RecommendationListResponse(toItems(result), null, false);
+    }
+
+    /**
+     * 참여하지 않은 배틀이 모자라 5개가 안 되면, 이미 참여한 배틀까지 넣어 인기순으로 채운다.
+     * 지금 보고 있는 배틀과 앞에서 고른 배틀은 제외한다.
+     */
+    private List<Battle> fillWithParticipatedBattles(Long battleId, List<Battle> picked) {
+        int remaining = TOTAL_COUNT - picked.size();
+        if (remaining <= 0) {
+            return List.of();
+        }
+        List<Long> excludeBattleIds = new ArrayList<>();
+        excludeBattleIds.add(battleId);
+        picked.forEach(battle -> excludeBattleIds.add(battle.getId()));
+        return battleRepository.findPopularBattlesExcluding(excludeBattleIds, PageRequest.of(0, remaining));
     }
 
     /**

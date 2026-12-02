@@ -52,6 +52,7 @@ class RecommendationServiceTest {
 
     /** 인기 점수순으로 정렬돼 있다고 가정한 배틀 10~16 */
     private final List<Battle> popular = LongStream.rangeClosed(10, 16).mapToObj(this::battle).toList();
+    private int popularLimit = 7;
 
     @Test
     void 같은_유형과_반대_유형_추천에_같은_배틀이_두_번_나오지_않고_보고_있는_배틀과_참여한_배틀은_빠진다() {
@@ -62,6 +63,30 @@ class RecommendationServiceTest {
 
         assertThat(response.items()).extracting(RecommendationListResponse.Item::battleId)
                 .containsExactly(12L, 13L, 14L, 15L, 16L);
+    }
+
+    @Test
+    void 참여하지_않은_배틀이_모자라면_참여한_배틀로_5개를_채운다() {
+        Long currentBattleId = 10L;
+        // 11~14 에 참여했다 → 참여 안 한 배틀은 15, 16 두 개뿐
+        givenCommon(currentBattleId, List.of(11L, 12L, 13L, 14L));
+
+        RecommendationListResponse response = recommendationService.getInterestingBattles(currentBattleId, 1L);
+
+        // 참여 안 한 배틀이 먼저, 모자란 3개는 참여한 배틀 중 인기순. 보고 있는 배틀 10 은 빠진다
+        assertThat(response.items()).extracting(RecommendationListResponse.Item::battleId)
+                .containsExactly(15L, 16L, 11L, 12L, 13L);
+    }
+
+    @Test
+    void 전체_배틀이_5개보다_적으면_있는_만큼만_보낸다() {
+        givenCommon(10L, List.of(11L, 12L, 13L, 14L, 15L, 16L));
+        popularLimit = 3; // 배틀 10, 11, 12 만 있음
+
+        RecommendationListResponse response = recommendationService.getInterestingBattles(10L, 1L);
+
+        assertThat(response.items()).extracting(RecommendationListResponse.Item::battleId)
+                .containsExactly(11L, 12L);
     }
 
     @Test
@@ -100,6 +125,7 @@ class RecommendationServiceTest {
             List<Long> exclude = new ArrayList<>(invocation.<List<Long>>getArgument(0));
             Pageable page = invocation.getArgument(1);
             return popular.stream()
+                    .limit(popularLimit)
                     .filter(battle -> !exclude.contains(battle.getId()))
                     .limit(page.getPageSize())
                     .toList();
