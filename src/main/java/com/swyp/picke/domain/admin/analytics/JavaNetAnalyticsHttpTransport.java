@@ -7,8 +7,10 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+@Slf4j
 @Component
 class JavaNetAnalyticsHttpTransport implements AnalyticsHttpTransport {
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
@@ -35,6 +37,9 @@ class JavaNetAnalyticsHttpTransport implements AnalyticsHttpTransport {
             return new AnalyticsHttpResponse(0, Map.of("x-analytics-error", List.of("interrupted")), "");
         } catch (Exception e) {
             // 관리자 지표 조회다. 외부 장애가 관리자 화면 전체를 500 으로 만들지 않게 한다.
+            // 인증 헤더·쿼리스트링은 남기지 않는다
+            log.warn("[Analytics] 요청 실패 host={} path={} error={}: {}",
+                    uri.getHost(), uri.getPath(), e.getClass().getSimpleName(), e.getMessage());
             return new AnalyticsHttpResponse(0, Map.of("x-analytics-error", List.of("request_failed")), "");
         }
     }

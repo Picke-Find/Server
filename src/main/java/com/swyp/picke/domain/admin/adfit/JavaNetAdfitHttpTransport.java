@@ -7,8 +7,10 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+@Slf4j
 @Component
 class JavaNetAdfitHttpTransport implements AdfitHttpTransport {
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
@@ -35,6 +37,9 @@ class JavaNetAdfitHttpTransport implements AdfitHttpTransport {
             Thread.currentThread().interrupt();
             return new AdfitHttpResponse(0, Map.of("x-adfit-error", List.of("interrupted")), "");
         } catch (Exception e) {
+            // 세션 쿠키·쿼리스트링은 남기지 않는다
+            log.warn("[Adfit] 요청 실패 host={} path={} error={}: {}",
+                    uri.getHost(), uri.getPath(), e.getClass().getSimpleName(), e.getMessage());
             return new AdfitHttpResponse(0, Map.of("x-adfit-error", List.of("request_failed")), "");
         }
     }

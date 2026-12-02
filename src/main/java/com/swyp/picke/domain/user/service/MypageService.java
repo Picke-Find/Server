@@ -157,20 +157,20 @@ public class MypageService {
         Map<Long, String> categoryMap = battleQueryService.getCategoryNamesByBattleIds(battleIds); // 배틀별 카테고리명 조회
 
         List<BattleRecordListResponse.BattleRecordItem> items = votes.stream()
-                .map(BattleVote -> {
-                    Battle battle = BattleVote.getBattle();
-                    BattleOption selectedOption = BattleVote.getPostVoteOption();
+                .map(vote -> {
+                    Battle battle = vote.getBattle();
+                    BattleOption selectedOption = vote.getPostVoteOption();
                     VoteSide side = BattleOptionDisplay.voteSide(selectedOption);
                     String category = categoryMap.get(battle.getId());
 
                     return new BattleRecordListResponse.BattleRecordItem(
                             battle.getId().toString(),
-                            BattleVote.getId().toString(),
+                            vote.getId().toString(),
                             side,
                             category,
                             battle.getTitle(),
                             battle.getSummary(),
-                            BattleVote.getCreatedAt()
+                            vote.getCreatedAt()
                     );
                 })
                 .toList();
