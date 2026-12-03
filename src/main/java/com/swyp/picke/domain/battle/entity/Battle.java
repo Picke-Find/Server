@@ -43,7 +43,9 @@ public class Battle extends BaseEntity {
     @Column(name = "thumbnail_url", length = 500)
     private String thumbnailUrl;
 
-    @Column(name = "view_count")
+    // 조회수는 BattleRepository.increaseViewCount 로만 올린다.
+    // 동시 조회 때 같은 값을 읽고 +1 해 저장하면 일부가 사라지므로, 엔티티 저장 때는 update 대상에서 뺀다.
+    @Column(name = "view_count", updatable = false)
     private Integer viewCount = 0;
 
     // 참여자 수는 BattleRepository.increaseParticipantCount 로만 올린다.
@@ -198,7 +200,8 @@ public class Battle extends BaseEntity {
         this.deletedAt = LocalDateTime.now();
     }
 
-    public void increaseViewCount() {
+    /** 응답에 이번 조회까지 반영하려고 메모리 값만 올린다. DB 는 BattleRepository.increaseViewCount 가 올린다 */
+    public void reflectViewCountIncrease() {
         this.viewCount = (this.viewCount == null ? 0 : this.viewCount) + 1;
     }
 
