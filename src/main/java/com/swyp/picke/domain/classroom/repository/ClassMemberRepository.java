@@ -14,6 +14,15 @@ public interface ClassMemberRepository extends JpaRepository<ClassMember, Long> 
 
     Optional<ClassMember> findByClassroomIdAndUserIdAndStatus(Long classroomId, Long userId, ClassMemberStatus status);
 
+    /** 내 클래스 목록용: 여러 클래스에서 내 ACTIVE 멤버십 역할을 한 번에 [classroomId, role] */
+    @Query("""
+            select m.classroom.id, m.role from ClassMember m
+            where m.user.id = :userId and m.classroom.id in :classroomIds
+              and m.status = com.swyp.picke.domain.classroom.enums.ClassMemberStatus.ACTIVE
+            """)
+    List<Object[]> findActiveRolesByUserIdAndClassroomIds(@Param("userId") Long userId,
+                                                          @Param("classroomIds") Collection<Long> classroomIds);
+
     /** 참여용: 상태와 무관하게 이 유저의 멤버 행 (UK(class_id, user_id) 라 최대 1건) */
     Optional<ClassMember> findByClassroomIdAndUserId(Long classroomId, Long userId);
 

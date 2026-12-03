@@ -24,10 +24,9 @@ import com.swyp.picke.domain.user.entity.UserSettings;
 import com.swyp.picke.domain.user.enums.VoteSide;
 import com.swyp.picke.domain.vote.entity.BattleVote;
 import com.swyp.picke.domain.vote.service.VoteQueryService;
-import com.swyp.picke.global.common.exception.CustomException;
-import com.swyp.picke.global.common.exception.ErrorCode;
 import com.swyp.picke.global.infra.s3.service.S3PresignedUrlService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +38,7 @@ import java.util.List;
 import java.util.stream.Stream;
 import java.util.Map;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -371,13 +371,16 @@ public class MypageService {
 
         List<Long> optionIds = voteQueryService.findFirstNVotedOptionIds(userId, PHILOSOPHER_CALC_THRESHOLD);
 
-        return battleQueryService.getTopPhilosopherTagNameFromOptions(optionIds)
+        // 처음 투표한 배틀들에 철학자 태그가 없으면 계산할 수 없다. 마이페이지 전체를 막지 않고 '아직 유형 없음'으로 둔다
+        PhilosopherType type = battleQueryService.getTopPhilosopherTagNameFromOptions(optionIds)
                 .map(PhilosopherType::fromLabel)
-                .map(type -> {
-                    profile.updatePhilosopherType(type);
-                    return type;
-                })
-                .orElseThrow(() -> new CustomException(ErrorCode.PHILOSOPHER_CALC_FAILED));
+                .orElse(null);
+        if (type == null) {
+            log.warn("[Mypage] 철학자 유형 계산 불가 - 처음 투표한 선택지에 철학자 태그 없음 userId={}", userId);
+            return null;
+        }
+        profile.updatePhilosopherType(type);
+        return type;
     }
 
     private RecapResponse.PhilosopherCard toPhilosopherCard(PhilosopherType type) {

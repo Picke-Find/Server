@@ -7,6 +7,7 @@ import com.swyp.picke.domain.battle.repository.BattleRepository;
 import com.swyp.picke.domain.classroom.dto.request.ClassCreateRequest;
 import com.swyp.picke.domain.classroom.dto.request.ClassUpdateRequest;
 import com.swyp.picke.domain.classroom.dto.response.ClassDetailResponse;
+import com.swyp.picke.domain.classroom.dto.response.ClassSummaryResponse;
 import com.swyp.picke.domain.classroom.entity.ClassMember;
 import com.swyp.picke.domain.classroom.entity.Classroom;
 import com.swyp.picke.domain.classroom.enums.ClassBattleType;
@@ -262,6 +263,32 @@ class ClassroomServiceImplTest {
 
         assertThat(response.deadline()).isEqualTo(deadline);
         assertThat(response.closeAt()).isEqualTo(deadline);
+    }
+
+    // ===== 내 클래스 목록 =====
+
+    @Test
+    @DisplayName("내 클래스 목록의 역할은 클래스 수와 상관없이 한 번에 조회한다 (운영자인 클래스는 조회 없이 OWNER)")
+    void getMyClasses_loadsRolesOnce() {
+        User other = user(OTHER_ID, "학생");
+        Classroom mine = withId(Classroom.builder()
+                .name("내가 운영").inviteCode("OWN234").owner(other).ticket(ticket).battle(battle)
+                .battleType(ClassBattleType.TTS).capacity(5).commentRequired(false).ownerParticipates(false)
+                .build(), 201L);
+        Classroom joinedA = withId(classroom(null), 202L);
+        Classroom joinedB = withId(classroom(null), 203L);
+        when(classroomRepository.findMyClasses(OTHER_ID)).thenReturn(List.of(mine, joinedA, joinedB));
+        when(classMemberRepository.findActiveRolesByUserIdAndClassroomIds(OTHER_ID, List.of(202L, 203L)))
+                .thenReturn(List.<Object[]>of(
+                        new Object[]{202L, ClassMemberRole.MEMBER},
+                        new Object[]{203L, ClassMemberRole.MEMBER}));
+
+        List<ClassSummaryResponse> response = service.getMyClasses(OTHER_ID);
+
+        assertThat(response).extracting(ClassSummaryResponse::myRole)
+                .containsExactly(ClassMemberRole.OWNER, ClassMemberRole.MEMBER, ClassMemberRole.MEMBER);
+        verify(classMemberRepository, times(1)).findActiveRolesByUserIdAndClassroomIds(eq(OTHER_ID), any());
+        verify(classMemberRepository, never()).findByClassroomIdAndUserIdAndStatus(any(), any(), any());
     }
 
     // ===== 상세 =====
