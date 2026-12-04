@@ -30,6 +30,12 @@ public interface BattleRepository extends JpaRepository<Battle, Long> {
     @Query("update Battle b set b.totalParticipantsCount = coalesce(b.totalParticipantsCount, 0) + 1 where b.id = :battleId")
     int increaseParticipantCount(@Param("battleId") Long battleId);
 
+    // 조회수는 읽고 +1 해 저장하지 않고 DB 에서 바로 올린다 (동시 조회 시 유실 방지)
+    @Transactional
+    @Modifying(flushAutomatically = true)
+    @Query("update Battle b set b.viewCount = coalesce(b.viewCount, 0) + 1 where b.id = :battleId")
+    int increaseViewCount(@Param("battleId") Long battleId);
+
     // 1. EDITOR PICK
     @Query("SELECT battle FROM Battle battle " +
             "WHERE battle.isEditorPick = true AND battle.status = :status " +

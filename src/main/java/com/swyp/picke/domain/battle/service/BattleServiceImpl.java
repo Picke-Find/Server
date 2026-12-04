@@ -245,7 +245,8 @@ public class BattleServiceImpl implements BattleService {
     @Transactional
     public BattleUserDetailResponse getBattleDetail(Long battleId) {
         Battle battle = findPublishedById(battleId);
-        battle.increaseViewCount();
+        battleRepository.increaseViewCount(battle.getId());
+        battle.reflectViewCountIncrease();
         Long currentUserId = SecurityUtil.getCurrentUserId();
         User user = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));

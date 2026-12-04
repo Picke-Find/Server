@@ -108,6 +108,49 @@ class MypageServiceTest {
     }
 
     @Test
+    @DisplayName("처음 투표한 선택지에 철학자 태그가 없으면 500 대신 철학자 없이 마이페이지를 반환한다")
+    void getMypage_returns_without_philosopher_when_no_philosopher_tag() {
+        User user = createUser(1L, "myTag");
+        UserProfile profile = createProfile(user, "nick", CharacterType.OWL);
+
+        when(userService.findCurrentUser()).thenReturn(user);
+        when(userService.findUserProfile(1L)).thenReturn(profile);
+        when(creditService.getTotalPoints(1L)).thenReturn(0);
+        when(s3PresignedUrlService.generatePresignedUrl(anyString())).thenReturn("https://presigned-url");
+        when(voteQueryService.countTotalParticipation(1L)).thenReturn(5L);
+        when(voteQueryService.findFirstNVotedOptionIds(1L, 5)).thenReturn(List.of(11L, 12L, 13L, 14L, 15L));
+        when(battleQueryService.getTopPhilosopherTagNameFromOptions(List.of(11L, 12L, 13L, 14L, 15L)))
+                .thenReturn(java.util.Optional.empty());
+
+        MypageResponse response = mypageService.getMypage();
+
+        assertThat(response.philosopher()).isNull();
+        assertThat(profile.getPhilosopherType()).isNull();
+        assertThat(response.profile().nickname()).isEqualTo("nick");
+    }
+
+    @Test
+    @DisplayName("철학자 태그가 있으면 유형을 계산해 프로필에 저장한다")
+    void getMypage_calculates_and_saves_philosopher() {
+        User user = createUser(1L, "myTag");
+        UserProfile profile = createProfile(user, "nick", CharacterType.OWL);
+
+        when(userService.findCurrentUser()).thenReturn(user);
+        when(userService.findUserProfile(1L)).thenReturn(profile);
+        when(creditService.getTotalPoints(1L)).thenReturn(0);
+        when(s3PresignedUrlService.generatePresignedUrl(anyString())).thenReturn("https://presigned-url");
+        when(voteQueryService.countTotalParticipation(1L)).thenReturn(5L);
+        when(voteQueryService.findFirstNVotedOptionIds(1L, 5)).thenReturn(List.of(11L));
+        when(battleQueryService.getTopPhilosopherTagNameFromOptions(List.of(11L)))
+                .thenReturn(java.util.Optional.of(PhilosopherType.KANT.getLabel()));
+
+        MypageResponse response = mypageService.getMypage();
+
+        assertThat(response.philosopher().philosopherType()).isEqualTo(PhilosopherType.KANT);
+        assertThat(profile.getPhilosopherType()).isEqualTo(PhilosopherType.KANT);
+    }
+
+    @Test
     @DisplayName("철학자카드와 성향점수와 선호보고서를 반환한다")
     void getRecap_returns_cards_scores_report() {
         User user = createUser(1L, "tag");

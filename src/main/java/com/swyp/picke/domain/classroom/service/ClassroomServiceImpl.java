@@ -34,6 +34,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
@@ -144,9 +145,10 @@ public class ClassroomServiceImpl implements ClassroomService {
         LocalDateTime now = LocalDateTime.now(KST);
         List<Classroom> classrooms = classroomRepository.findMyClasses(userId);
         Map<Long, ClassMemberCounts> counts = countsOf(classrooms);
+        Map<Long, ClassMemberRole> roles = rolesOf(classrooms, userId);
         return classrooms.stream()
                 .map(c -> ClassroomConverter.toSummary(
-                        c, roleOf(c, userId), counts.getOrDefault(c.getId(), ClassMemberCounts.EMPTY), now,
+                        c, roles.get(c.getId()), counts.getOrDefault(c.getId(), ClassMemberCounts.EMPTY), now,
                         imageUrls.battleThumbnail(c.getBattle())))
                 .toList();
     }
@@ -212,6 +214,25 @@ public class ClassroomServiceImpl implements ClassroomService {
 
     private static boolean isOwner(Classroom classroom, Long userId) {
         return Objects.equals(classroom.getOwner().getId(), userId);
+    }
+
+    /** {@link #roleOf} 를 여러 클래스에 대해 한 번에: 운영자인 클래스는 OWNER, 나머지는 ACTIVE 멤버십 역할을 조회 1번으로 */
+    private Map<Long, ClassMemberRole> rolesOf(List<Classroom> classrooms, Long userId) {
+        Map<Long, ClassMemberRole> roles = new HashMap<>();
+        List<Long> memberClassIds = new ArrayList<>();
+        for (Classroom classroom : classrooms) {
+            if (isOwner(classroom, userId)) {
+                roles.put(classroom.getId(), ClassMemberRole.OWNER);
+            } else {
+                memberClassIds.add(classroom.getId());
+            }
+        }
+        if (!memberClassIds.isEmpty()) {
+            for (Object[] row : classMemberRepository.findActiveRolesByUserIdAndClassroomIds(userId, memberClassIds)) {
+                roles.put((Long) row[0], (ClassMemberRole) row[1]);
+            }
+        }
+        return roles;
     }
 
     /** 운영자면 OWNER, ACTIVE 멤버면 MEMBER, 둘 다 아니면 null */
