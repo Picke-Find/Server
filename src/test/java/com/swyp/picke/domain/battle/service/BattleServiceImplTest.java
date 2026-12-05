@@ -121,7 +121,7 @@ class BattleServiceImplTest {
         InOrder inOrder = inOrder(battleOptionTagRepository);
         inOrder.verify(battleOptionTagRepository).deleteAll(List.of(existingOptionTag));
         inOrder.verify(battleOptionTagRepository).flush();
-        inOrder.verify(battleOptionTagRepository).save(any(BattleOptionTag.class));
+        inOrder.verify(battleOptionTagRepository).saveAll(anyList());
     }
 
     // updateBattle은 옵션 2~4개를 요구한다(validateBattleOptionCount) — 최소 개수 충족용 더미 옵션

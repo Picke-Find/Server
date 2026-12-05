@@ -464,15 +464,12 @@ public class BattleServiceImpl implements BattleService {
                     .skip(request.options().size())
                     .toList();
 
-            for (BattleOption removedOption : removedOptions) {
-                deleteStoredAsset(removedOption.getImageUrl());
-                List<BattleOptionTag> optionTags = battleOptionTagRepository.findByBattleOption(removedOption);
+            if (!removedOptions.isEmpty()) {
+                removedOptions.forEach(removedOption -> deleteStoredAsset(removedOption.getImageUrl()));
+                List<BattleOptionTag> optionTags = battleOptionTagRepository.findByBattleOptionIn(removedOptions);
                 if (!optionTags.isEmpty()) {
                     battleOptionTagRepository.deleteAll(optionTags);
                 }
-            }
-
-            if (!removedOptions.isEmpty()) {
                 battleOptionRepository.deleteAll(removedOptions);
             }
         }
@@ -671,21 +668,23 @@ public class BattleServiceImpl implements BattleService {
     }
 
     private void saveBattleTags(Battle battle, List<Long> ids) {
-        tagRepository.findAllById(ids).stream()
+        List<BattleTag> battleTags = tagRepository.findAllById(ids).stream()
                 .filter(tag -> tag.getDeletedAt() == null)
                 .filter(tag -> tag.getType() == TagType.CATEGORY)
-                .forEach(tag -> battleTagRepository.save(
-                        BattleTag.builder().battle(battle).tag(tag).build()));
+                .map(tag -> BattleTag.builder().battle(battle).tag(tag).build())
+                .toList();
+        battleTagRepository.saveAll(battleTags);
     }
 
     private void saveBattleOptionTags(BattleOption option, List<Long> tagIds) {
-        tagRepository.findAllById(tagIds).stream()
+        List<BattleOptionTag> optionTags = tagRepository.findAllById(tagIds).stream()
                 .filter(tag -> tag.getDeletedAt() == null)
                 .filter(tag -> tag.getType() == TagType.PHILOSOPHER || tag.getType() == TagType.VALUE)
                 .filter(tag -> tag.getType() != TagType.PHILOSOPHER
                         || PhilosopherType.fromLabel(tag.getName()) != null)
-                .forEach(tag -> battleOptionTagRepository.save(
-                        BattleOptionTag.builder().battleOption(option).tag(tag).build()));
+                .map(tag -> BattleOptionTag.builder().battleOption(option).tag(tag).build())
+                .toList();
+        battleOptionTagRepository.saveAll(optionTags);
     }
 
     private void replaceBattleOptionTags(BattleOption option, List<Long> tagIds) {
