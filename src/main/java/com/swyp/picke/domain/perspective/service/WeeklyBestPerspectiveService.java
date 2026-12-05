@@ -1,6 +1,8 @@
 package com.swyp.picke.domain.perspective.service;
 
+import com.swyp.picke.domain.battle.entity.BattleOption;
 import com.swyp.picke.domain.battle.enums.BattleStatus;
+import com.swyp.picke.domain.battle.util.BattleOptionDisplay;
 import com.swyp.picke.domain.perspective.dto.response.WeeklyBestPerspectiveResponse;
 import com.swyp.picke.domain.perspective.entity.Perspective;
 import com.swyp.picke.domain.perspective.enums.PerspectiveStatus;
@@ -25,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 직전 완료된 한 주(월~일, KST) 동안 좋아요를 많이 받은 일반 배틀 관점을 조회한다.
+ * 홈 Best 댓글 영역에 배틀 제목, 작성자가 고른 선택지, 관점 내용을 보여 준다.
  * 집계 테이블 없이 기간을 고정해 계산하므로 숨김 처리된 관점은 바로 빠진다.
  */
 @Service
@@ -54,7 +57,7 @@ public class WeeklyBestPerspectiveService {
         }
 
         Map<Long, Perspective> perspectives = perspectiveRepository
-                .findAllWithBattleByIdIn(ranking.stream().map(WeeklyPerspectiveLikeCount::getPerspectiveId).toList())
+                .findAllWithBattleAndOptionByIdIn(ranking.stream().map(WeeklyPerspectiveLikeCount::getPerspectiveId).toList())
                 .stream()
                 .collect(Collectors.toMap(Perspective::getId, Function.identity()));
         Set<Long> participatedBattleIds = findParticipatedBattleIds(userId, perspectives.values());
@@ -63,11 +66,14 @@ public class WeeklyBestPerspectiveService {
                 .map(rank -> {
                     Perspective perspective = perspectives.get(rank.getPerspectiveId());
                     Long battleId = perspective.getBattle().getId();
+                    BattleOption option = perspective.getOption();
                     return new WeeklyBestPerspectiveResponse.Item(
                             perspective.getId(),
                             battleId,
                             perspective.getBattle().getTitle(),
                             perspective.getContent(),
+                            new WeeklyBestPerspectiveResponse.OptionSummary(option.getId(),
+                                    BattleOptionDisplay.opinion(option), option.getTitle(), option.getStance()),
                             rank.getLikeCount(),
                             participatedBattleIds.contains(battleId));
                 })

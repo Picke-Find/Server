@@ -156,6 +156,7 @@
 - 대상: `PUBLISHED` 관점 중 공개 배틀의 일반 관점. 클래스 관점은 제외합니다.
 - 토큰은 선택입니다. 토큰이 없으면 `participated` 는 모두 `false` 이고, 만료된 토큰을 보내면 401 입니다.
 - `participated` 는 사후투표 완료 여부입니다. `true` 면 해당 관점으로, `false` 면 배틀 진입점으로 이동합니다.
+- `option` 은 관점 작성자가 고른 선택지입니다. 홈 Best 댓글의 선택지 칩에 씁니다. 다른 관점 API 의 `option` 과 같은 형태이며, `label` 은 선택지 제목(없으면 입장 문구)입니다.
 
 #### 성공 응답 `200 OK`
 
@@ -171,6 +172,12 @@
         "battleId": 10,
         "battleTitle": "배틀 제목",
         "content": "관점 본문",
+        "option": {
+          "optionId": 21,
+          "label": "변기는 변기다",
+          "title": "변기는 변기다",
+          "stance": "예술 작품이 아닌 일상 사물이다"
+        },
         "likeCount": 50,
         "participated": true
       }
