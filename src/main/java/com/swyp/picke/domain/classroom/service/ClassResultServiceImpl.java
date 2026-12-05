@@ -45,10 +45,14 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -503,9 +507,47 @@ public class ClassResultServiceImpl implements ClassResultService {
                 option == null ? null : option.getId(), option == null ? null : option.getStance(), p.getContent(), p.getCreatedAt());
     }
 
+    /** 리포트 근거로 인용된 글을 종류별로 한 번씩 조회한 결과. */
+    private record EvidenceSources(Map<Long, Perspective> perspectives,
+                                   Map<Long, ClassDebateMessage> debateMessages,
+                                   Map<Long, PerspectiveComment> comments) {
+    }
+
+    private EvidenceSources loadEvidenceSources(List<Map<String, Object>> refs) {
+        Set<Long> perspectiveIds = new HashSet<>();
+        Set<Long> debateIds = new HashSet<>();
+        Set<Long> commentIds = new HashSet<>();
+        for (Map<String, Object> ref : refs) {
+            String sourceType = ReportContent.str(ref, "source_type");
+            Long sourceId = ReportContent.asLong(ref.get("source_id"));
+            if (sourceType == null || sourceId == null) {
+                continue;
+            }
+            if (MemberFeedbackInput.SOURCE_PERSPECTIVE.equals(sourceType)) {
+                perspectiveIds.add(sourceId);
+            } else if (MemberFeedbackInput.SOURCE_DEBATE.equals(sourceType)) {
+                debateIds.add(sourceId);
+            } else {
+                commentIds.add(sourceId);
+            }
+        }
+        Map<Long, Perspective> perspectives = perspectiveIds.isEmpty() ? Map.of()
+                : perspectiveRepository.findAllById(perspectiveIds).stream()
+                        .collect(Collectors.toMap(Perspective::getId, Function.identity()));
+        Map<Long, ClassDebateMessage> debateMessages = debateIds.isEmpty() ? Map.of()
+                : debateMessageRepository.findAllWithMemberByIdIn(debateIds).stream()
+                        .collect(Collectors.toMap(ClassDebateMessage::getId, Function.identity()));
+        Map<Long, PerspectiveComment> comments = commentIds.isEmpty() ? Map.of()
+                : perspectiveCommentRepository.findAllById(commentIds).stream()
+                        .collect(Collectors.toMap(PerspectiveComment::getId, Function.identity()));
+        return new EvidenceSources(perspectives, debateMessages, comments);
+    }
+
     private ClassMyReportResponse.Feedback toFeedback(Map<String, Object> content, Long userId) {
+        List<Map<String, Object>> refs = ReportContent.mapList(content, "evidence_refs");
+        EvidenceSources sources = loadEvidenceSources(refs);
         List<ClassMyReportResponse.Evidence> evidence = new ArrayList<>();
-        for (Map<String, Object> ref : ReportContent.mapList(content, "evidence_refs")) {
+        for (Map<String, Object> ref : refs) {
             String sourceType = ReportContent.str(ref, "source_type");
             Long sourceId = ReportContent.asLong(ref.get("source_id"));
             if (sourceType == null || sourceId == null) {
@@ -514,14 +556,14 @@ public class ClassResultServiceImpl implements ClassResultService {
             String text = null;
             LocalDateTime createdAt = null;
             if (MemberFeedbackInput.SOURCE_PERSPECTIVE.equals(sourceType)) {
-                Perspective p = perspectiveRepository.findById(sourceId).orElse(null);
+                Perspective p = sources.perspectives().get(sourceId);
                 if (p == null || p.getStatus() != PerspectiveStatus.PUBLISHED || !Objects.equals(p.getUser().getId(), userId)) {
                     continue;
                 }
                 text = p.getContent();
                 createdAt = p.getCreatedAt();
             } else if (MemberFeedbackInput.SOURCE_DEBATE.equals(sourceType)) {
-                ClassDebateMessage m = debateMessageRepository.findById(sourceId).orElse(null);
+                ClassDebateMessage m = sources.debateMessages().get(sourceId);
                 if (m == null || m.getSpeaker() != ClassDebateSpeaker.USER
                         || !Objects.equals(m.getSession().getMember().getUser().getId(), userId)) {
                     continue;
@@ -529,7 +571,7 @@ public class ClassResultServiceImpl implements ClassResultService {
                 text = m.getContent();
                 createdAt = m.getCreatedAt();
             } else {
-                PerspectiveComment c = perspectiveCommentRepository.findById(sourceId).orElse(null);
+                PerspectiveComment c = sources.comments().get(sourceId);
                 if (c == null || c.isHidden() || !Objects.equals(c.getUser().getId(), userId)) {
                     continue;
                 }
