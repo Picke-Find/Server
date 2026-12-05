@@ -4,6 +4,7 @@ import com.swyp.picke.domain.classroom.entity.Classroom;
 import com.swyp.picke.domain.classroom.enums.ClassBattleType;
 import com.swyp.picke.domain.classroom.enums.ClassStatus;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -104,6 +105,9 @@ public interface ClassroomRepository extends JpaRepository<Classroom, Long> {
     List<Classroom> findAdminByTicketId(@Param("ticketId") Long ticketId);
 
     boolean existsByTicketId(Long ticketId);
+
+    /** 이용권 중 하나라도 클래스 개설에 쓰였는지 (삭제된 클래스 포함). */
+    boolean existsByTicketIdIn(Collection<Long> ticketIds);
 
     List<Classroom> findByOwnerIdAndStatus(Long ownerId, ClassStatus status);
 

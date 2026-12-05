@@ -8,10 +8,13 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface BattleOptionTagRepository extends JpaRepository<BattleOptionTag, Long> {
     List<BattleOptionTag> findByBattleOption(BattleOption battleOption);
+
+    List<BattleOptionTag> findByBattleOptionIn(Collection<BattleOption> battleOptions);
     boolean existsByTag(Tag tag);
 
     @Query("SELECT bot FROM BattleOptionTag bot JOIN FETCH bot.tag WHERE bot.battleOption.battle = :battle")

@@ -446,11 +446,11 @@ public class AdminFundingService {
 
         boolean rewardChanged = order.getRewardTier() != request.rewardTier();
         if (rewardChanged) {
-            for (ClassTicket ticket : tickets) {
-                if (ticket.getStatus() != TicketStatus.UNREGISTERED || ticket.getRegisteredUser() != null
-                        || !ticket.isUnclaimed() || classroomRepository.existsByTicketId(ticket.getId())) {
-                    throw new CustomException(ErrorCode.TICKET_STATE_CONFLICT);
-                }
+            boolean anyTicketInUse = tickets.stream().anyMatch(ticket -> ticket.getStatus() != TicketStatus.UNREGISTERED
+                    || ticket.getRegisteredUser() != null || !ticket.isUnclaimed());
+            if (anyTicketInUse || (!tickets.isEmpty()
+                    && classroomRepository.existsByTicketIdIn(tickets.stream().map(ClassTicket::getId).toList()))) {
+                throw new CustomException(ErrorCode.TICKET_STATE_CONFLICT);
             }
         }
 
