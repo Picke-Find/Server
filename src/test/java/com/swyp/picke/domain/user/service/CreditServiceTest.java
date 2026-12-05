@@ -99,19 +99,18 @@ class CreditServiceTest {
     }
 
     @Test
-    @DisplayName("중복 적립 충돌이면 조용히 무시하고 캐시도 증가시키지 않는다")
-    void addCredit_duplicateInsert_ignoresConflict() {
+    @DisplayName("이미 같은 적립 기록이 있으면 저장을 시도하지 않고 조용히 넘어간다 (PostgreSQL 트랜잭션 중단 방지)")
+    void addCredit_alreadyCredited_skipsWithoutInsert() {
         User user = newUser(1L, 7);
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
-        when(creditHistoryRepository.saveAndFlush(any(CreditHistory.class)))
-                .thenThrow(new DataIntegrityViolationException("duplicate"));
         when(creditHistoryRepository.existsByUserIdAndCreditTypeAndReferenceId(1L, CreditType.BEST_COMMENT, 10L))
                 .thenReturn(true);
 
         creditService.addCredit(1L, CreditType.BEST_COMMENT, 5, 10L);
 
-        verify(creditHistoryRepository).existsByUserIdAndCreditTypeAndReferenceId(1L, CreditType.BEST_COMMENT, 10L);
+        verify(creditHistoryRepository, never()).saveAndFlush(any());
         verify(userRepository, never()).incrementCredit(1L, 5);
+        verify(notificationService, never()).createNotification(any(), any(), any(), any());
     }
 
     @Test
@@ -144,14 +143,14 @@ class CreditServiceTest {
     }
 
     @Test
-    @DisplayName("중복이 아닌 데이터 무결성 오류는 CREDIT_SAVE_FAILED 로 재기동하고 캐시도 증가시키지 않는다")
-    void addCredit_nonDuplicateIntegrityFailure_rethrows() {
+    @DisplayName("확인 뒤 저장에서 무결성 오류가 나면(동시 요청 등) CREDIT_SAVE_FAILED 를 던지고 캐시도 증가시키지 않는다")
+    void addCredit_integrityFailureOnSave_throwsSaveFailed() {
         User user = newUser(1L, 3);
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
-        when(creditHistoryRepository.saveAndFlush(any(CreditHistory.class)))
-                .thenThrow(new DataIntegrityViolationException("broken"));
         when(creditHistoryRepository.existsByUserIdAndCreditTypeAndReferenceId(1L, CreditType.BEST_COMMENT, 10L))
                 .thenReturn(false);
+        when(creditHistoryRepository.saveAndFlush(any(CreditHistory.class)))
+                .thenThrow(new DataIntegrityViolationException("duplicate"));
 
         assertThatThrownBy(() -> creditService.addCredit(1L, CreditType.BEST_COMMENT, 10, 10L))
                 .isInstanceOf(CustomException.class)

@@ -58,6 +58,10 @@ public class CreditService {
      *
      * 적립/차감이 성공하면 User.credit 캐시를 동기 증감하여 {@link #getTotalPoints}가 전체 히스토리를 재집계하지 않도록 한다.
      * (user, creditType, referenceId) 중복 시 조용히 무시(멱등).
+     *
+     * 중복 확인은 저장 전에 한다. PostgreSQL 은 트랜잭션 안에서 중복 키 오류가 한 번 나면
+     * 이후 쿼리를 모두 거부하므로, 저장 실패 후에 확인하면 무시하지 못하고 호출한 쪽 트랜잭션까지 실패한다.
+     * 확인을 동시에 통과한 요청만 유니크 제약에 걸리며, 이때는 CREDIT_SAVE_FAILED 로 알린다.
      */
     @Transactional
     public void addCredit(Long userId, CreditType creditType, int amount, Long referenceId) {
@@ -65,6 +69,10 @@ public class CreditService {
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+
+        if (creditHistoryRepository.existsByUserIdAndCreditTypeAndReferenceId(userId, creditType, referenceId)) {
+            return;
+        }
 
         CreditHistory history = CreditHistory.builder()
                 .user(user)
@@ -76,9 +84,6 @@ public class CreditService {
         try {
             creditHistoryRepository.saveAndFlush(history);
         } catch (DataIntegrityViolationException e) {
-            if (creditHistoryRepository.existsByUserIdAndCreditTypeAndReferenceId(userId, creditType, referenceId)) {
-                return;
-            }
             throw new CustomException(ErrorCode.CREDIT_SAVE_FAILED);
         }
 
