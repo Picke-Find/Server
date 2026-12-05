@@ -130,6 +130,11 @@ class WeeklyBestPerspectiveApiIntegrationTest {
         assertThat(items.get(0).get("battleId").asLong()).isEqualTo(battle.getId());
         assertThat(items.get(0).get("battleTitle").asText()).isEqualTo(battle.getTitle());
         assertThat(items.get(0).get("content").asText()).isEqualTo("관점 본문");
+        JsonNode option = items.get(0).get("option");
+        assertThat(option.get("optionId").asLong()).isEqualTo(first.getOption().getId());
+        assertThat(option.get("label").asText()).isEqualTo("찬성");
+        assertThat(option.get("title").asText()).isEqualTo("찬성");
+        assertThat(option.get("stance").asText()).isEqualTo("근거");
     }
 
     @Test
