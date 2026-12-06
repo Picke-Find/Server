@@ -33,6 +33,11 @@ public interface PerspectiveCommentRepository extends JpaRepository<PerspectiveC
     // 클래스 결과·리포트용: 클래스 안의 공개 댓글 전체 / 본인 댓글 (시간순)
     List<PerspectiveComment> findByClassroomIdAndHiddenFalseOrderByCreatedAtAsc(Long classroomId);
 
+    // 운영자 인사이트: 숨기지 않은 클래스 댓글과 그 댓글이 달린 관점의 선택지를 한 번에 (먼저 쓴 순)
+    @Query("select c from PerspectiveComment c left join fetch c.perspective p left join fetch p.option "
+            + "where c.classroom.id = :classId and c.hidden = false order by c.createdAt asc, c.id asc")
+    List<PerspectiveComment> findVisibleClassPostsWithOption(@Param("classId") Long classId);
+
     List<PerspectiveComment> findByClassroomIdAndUserIdAndHiddenFalseOrderByCreatedAtAsc(Long classroomId, Long userId);
 
     @Modifying(flushAutomatically = true)
