@@ -24,8 +24,13 @@ public class ClassReportAiClient {
     private final ObjectMapper objectMapper;
     private final AiChatClient aiChatClient;
 
-    /** 파싱된 JSON 본문과 토큰 사용량 */
-    public record AiChatResult(Map<String, Object> json, String rawContent, Integer inputTokens, Integer outputTokens) {
+    /** 파싱된 JSON 본문과 토큰 사용량. cachedInputTokens 는 inputTokens 중 제공자 캐시로 처리된 몫 (모르면 null) */
+    public record AiChatResult(Map<String, Object> json, String rawContent, Integer inputTokens, Integer outputTokens,
+                               Integer cachedInputTokens) {
+
+        public AiChatResult(Map<String, Object> json, String rawContent, Integer inputTokens, Integer outputTokens) {
+            this(json, rawContent, inputTokens, outputTokens, null);
+        }
     }
 
     /** ai_jobs 에 기록할 모델 이름 */
@@ -47,6 +52,6 @@ public class ClassReportAiClient {
         } catch (Exception e) {
             throw new ReportValidationException("INVALID_JSON");
         }
-        return new AiChatResult(json, result.content(), result.inputTokens(), result.outputTokens());
+        return new AiChatResult(json, result.content(), result.inputTokens(), result.outputTokens(), result.cachedInputTokens());
     }
 }

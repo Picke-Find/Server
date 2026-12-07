@@ -8,6 +8,7 @@ public final class AiUsage {
     private int calls;
     private Integer inputTokens;
     private Integer outputTokens;
+    private Integer cachedInputTokens;
 
     public void addCall() {
         calls++;
@@ -17,6 +18,7 @@ public final class AiUsage {
         calls++;
         inputTokens = sum(inputTokens, result.inputTokens());
         outputTokens = sum(outputTokens, result.outputTokens());
+        cachedInputTokens = sum(cachedInputTokens, result.cachedInputTokens());
     }
 
     public int calls() {
@@ -29,6 +31,11 @@ public final class AiUsage {
 
     public Integer outputTokens() {
         return outputTokens;
+    }
+
+    /** inputTokens 중 제공자 캐시로 처리된 토큰 합계. 제공자가 알려 주지 않았으면 null */
+    public Integer cachedInputTokens() {
+        return cachedInputTokens;
     }
 
     private static Integer sum(Integer total, Integer value) {

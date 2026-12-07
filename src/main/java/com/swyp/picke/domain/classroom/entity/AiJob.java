@@ -64,6 +64,10 @@ public class AiJob extends BaseEntity {
     @Column(name = "output_tokens")
     private Integer outputTokens;
 
+    /** input_tokens 중 제공자 캐시로 처리된 토큰 (#787). 제공자가 알려 주지 않았거나 기록 전 작업이면 null */
+    @Column(name = "cached_input_tokens")
+    private Integer cachedInputTokens;
+
     @Column(nullable = false)
     private int attempt;
 
@@ -105,11 +109,12 @@ public class AiJob extends BaseEntity {
         this.attempt++;
     }
 
-    public void succeed(Integer inputTokens, Integer outputTokens, LocalDateTime now) {
+    public void succeed(Integer inputTokens, Integer outputTokens, Integer cachedInputTokens, LocalDateTime now) {
         this.status = AiJobStatus.SUCCEEDED;
         this.errorCode = null; // 재시도 끝에 성공하면 앞선 실패 코드는 남기지 않는다 (#717)
         this.inputTokens = inputTokens;
         this.outputTokens = outputTokens;
+        this.cachedInputTokens = cachedInputTokens;
         this.finishedAt = now;
     }
 

@@ -179,7 +179,7 @@ public class ClassReportSnapshotService {
     public void complete(Long reportId, Long jobId, Map<String, Object> validated, ClassReportAiClient.AiChatResult result, LocalDateTime now) {
         ClassReport report = classReportRepository.findById(reportId).orElseThrow();
         AiJob job = aiJobRepository.findById(jobId).orElseThrow();
-        job.succeed(result.inputTokens(), result.outputTokens(), now);
+        job.succeed(result.inputTokens(), result.outputTokens(), result.cachedInputTokens(), now);
         if (report.isObsolete()) {
             // 생성 중에 클래스가 삭제됐거나 멤버가 나갔다. 비용은 기록하되 결과는 게시하지 않는다 (PRD F16)
             report.cancel();

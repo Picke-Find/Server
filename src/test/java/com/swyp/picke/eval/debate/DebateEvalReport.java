@@ -21,7 +21,7 @@ final class DebateEvalReport {
 
     record Meta(String provider, String model, String judgeModel, String promptVersion, String rubricVersion,
                 String casesVersion, int cases, int repeat, LocalDateTime startedAt, LocalDateTime finishedAt,
-                Double priceIn, Double priceOut, double krwPerUsd, int classTurns) {
+                Double priceIn, Double priceOut, Double priceCached, double krwPerUsd, int classTurns) {
     }
 
     private final Meta meta;
@@ -49,7 +49,9 @@ final class DebateEvalReport {
                 "firstCallP90", percentile(turns, t -> (double) t.firstLatencyMs(), 0.9),
                 "turnMedian", median(turns, t -> (double) t.totalLatencyMs())));
         s.put("tokensPerTurn", Map.of("input", avg(turns, t -> (double) t.inputTokens()),
-                "output", avg(turns, t -> (double) t.outputTokens())));
+                "output", avg(turns, t -> (double) t.outputTokens()),
+                "cachedInput", avg(turns, t -> (double) t.cachedInputTokens())));
+        s.put("cachedInputRatio", cachedRatio());
         s.put("costKrwPerClass", costPerClassKrw());
         s.put("judge", judgeAverages());
         s.put("judgeOverall", judgeOverall());
@@ -80,6 +82,8 @@ final class DebateEvalReport {
                 .append(sec(percentile(turns, t -> (double) t.firstLatencyMs(), 0.9))).append(" |\n");
         md.append("| 주장 1건 토큰 (입력 / 출력) | ").append(fmt(avg(turns, t -> (double) t.inputTokens()))).append(" / ")
                 .append(fmt(avg(turns, t -> (double) t.outputTokens()))).append(" |\n");
+        md.append("| 입력 중 캐시된 토큰 | ").append(fmt(avg(turns, t -> (double) t.cachedInputTokens())))
+                .append(" (").append(fmt(cachedRatio() * 100)).append("%) |\n");
         Double cost = costPerClassKrw();
         md.append("| 클래스 1회 비용 추정 (30명 × 3라운드) | ")
                 .append(cost == null ? "EVAL_PRICE_IN/OUT 를 주면 계산" : "약 " + Math.round(cost) + "원").append(" |\n");
@@ -192,9 +196,18 @@ final class DebateEvalReport {
         if (meta.priceIn() == null || meta.priceOut() == null || turns.isEmpty()) {
             return null;
         }
-        double usdPerTurn = avg(turns, t -> (double) t.inputTokens()) / 1_000_000 * meta.priceIn()
+        double cached = meta.priceCached() == null ? 0 : avg(turns, t -> (double) t.cachedInputTokens());
+        double cachedPrice = meta.priceCached() == null ? 0 : meta.priceCached();
+        double usdPerTurn = (avg(turns, t -> (double) t.inputTokens()) - cached) / 1_000_000 * meta.priceIn()
+                + cached / 1_000_000 * cachedPrice
                 + avg(turns, t -> (double) t.outputTokens()) / 1_000_000 * meta.priceOut();
         return usdPerTurn * meta.classTurns() * meta.krwPerUsd();
+    }
+
+    /** 입력 토큰 중 캐시된 비율 (0~1) */
+    private double cachedRatio() {
+        double input = turns.stream().mapToDouble(DebateEvalRunner.Turn::inputTokens).sum();
+        return input == 0 ? 0 : turns.stream().mapToDouble(DebateEvalRunner.Turn::cachedInputTokens).sum() / input;
     }
 
     private String firstErrors() {

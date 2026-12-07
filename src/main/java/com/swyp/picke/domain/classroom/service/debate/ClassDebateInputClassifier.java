@@ -61,8 +61,14 @@ public class ClassDebateInputClassifier {
      * @param validArgument   확인된 논거 한 문장. 없으면 null
      * @param inputTokens     과금 기록용
      * @param outputTokens    과금 기록용
+     * @param cachedInputTokens inputTokens 중 제공자 캐시로 처리된 몫 (모르면 null)
      */
-    public record Result(Set<ClassDebateInputType> types, String validArgument, Integer inputTokens, Integer outputTokens) {
+    public record Result(Set<ClassDebateInputType> types, String validArgument, Integer inputTokens, Integer outputTokens,
+                         Integer cachedInputTokens) {
+
+        public Result(Set<ClassDebateInputType> types, String validArgument, Integer inputTokens, Integer outputTokens) {
+            this(types, validArgument, inputTokens, outputTokens, null);
+        }
 
         public boolean isInjection() {
             return types.contains(ClassDebateInputType.INJECTION);
@@ -111,7 +117,7 @@ public class ClassDebateInputClassifier {
             throw new IllegalStateException("no content type in classification");
         }
         return new Result(types, validArgument(ReportContent.str(result.json(), "valid_argument")),
-                result.inputTokens(), result.outputTokens());
+                result.inputTokens(), result.outputTokens(), result.cachedInputTokens());
     }
 
     static String user(String reply, Context context) {

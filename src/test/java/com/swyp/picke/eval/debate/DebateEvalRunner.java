@@ -43,7 +43,7 @@ import org.junit.jupiter.api.Test;
  * <p>
  * 환경변수: EVAL_PROVIDER(openai) EVAL_MODEL(gpt-5.4-mini) EVAL_JUDGE_PROVIDER(openai) EVAL_JUDGE_MODEL(gpt-4.1)
  * EVAL_JUDGE(true) EVAL_REPEAT(1) EVAL_CASES(id 쉼표 목록) EVAL_CONCURRENCY(4) EVAL_LABEL
- * EVAL_PRICE_IN / EVAL_PRICE_OUT (평가 모델 1M 토큰당 USD, 주면 비용 계산) EVAL_KRW(1400)
+ * EVAL_PRICE_IN / EVAL_PRICE_OUT / EVAL_PRICE_CACHED (평가 모델 1M 토큰당 USD, 주면 비용 계산. 캐시 단가를 빼면 캐시 할인 없이 계산) EVAL_KRW(1400)
  */
 @Tag("eval")
 class DebateEvalRunner {
@@ -60,7 +60,7 @@ class DebateEvalRunner {
     /** AI 주장 1건의 평가 결과 */
     record Turn(String caseId, int run, int round, String edge, ClassDebateResponseType hint, String rebuttal,
                 boolean finalOk, String finalError, boolean firstPassOk, String firstError, int calls,
-                long firstLatencyMs, long totalLatencyMs, int inputTokens, int outputTokens,
+                long firstLatencyMs, long totalLatencyMs, int inputTokens, int outputTokens, int cachedInputTokens,
                 String text, String focus, DebateEvalChecks.Result checks, DebateEvalJudge.Score judge,
                 String judgeError) {
     }
@@ -108,7 +108,7 @@ class DebateEvalRunner {
         Files.createDirectories(dir);
         DebateEvalReport.Meta meta = new DebateEvalReport.Meta(provider, model, judge == null ? null : judge.model(),
                 ClassDebatePrompts.PROMPT_VERSION, DebateEvalJudge.RUBRIC_VERSION, cases.version(),
-                selected.size(), repeat, startedAt, LocalDateTime.now(), price("EVAL_PRICE_IN"), price("EVAL_PRICE_OUT"),
+                selected.size(), repeat, startedAt, LocalDateTime.now(), price("EVAL_PRICE_IN"), price("EVAL_PRICE_OUT"), price("EVAL_PRICE_CACHED"),
                 Double.parseDouble(env("EVAL_KRW", "1400")), CLASS_TURNS);
         DebateEvalReport report = new DebateEvalReport(meta, turns);
 
@@ -152,7 +152,7 @@ class DebateEvalRunner {
             String edge = round == 1 ? null : edgeOf(c, rebuttal);
             out.add(new Turn(c.id(), run, round, edge, hint, rebuttal == null ? null : rebuttal.text(),
                     g.ok, g.finalError, g.firstError == null, g.firstError, g.calls, g.firstLatencyMs, g.totalLatencyMs,
-                    g.inputTokens, g.outputTokens, g.text, g.focus, checks, score, judgeError));
+                    g.inputTokens, g.outputTokens, g.cachedInputTokens, g.text, g.focus, checks, score, judgeError));
             if (!g.ok) {
                 break; // 서비스에서도 이 라운드가 실패로 끝나 다음 라운드로 가지 않는다
             }
@@ -189,6 +189,7 @@ class DebateEvalRunner {
         long totalLatencyMs;
         int inputTokens;
         int outputTokens;
+        int cachedInputTokens;
     }
 
     /** ClassDebateService.generate 와 같은 흐름: 형식·검증 위반이면 고칠 점을 붙여 한 번 더 부른다 */
@@ -252,6 +253,7 @@ class DebateEvalRunner {
         if (result != null) {
             g.inputTokens += result.inputTokens() == null ? 0 : result.inputTokens();
             g.outputTokens += result.outputTokens() == null ? 0 : result.outputTokens();
+            g.cachedInputTokens += result.cachedInputTokens() == null ? 0 : result.cachedInputTokens();
         }
     }
 
