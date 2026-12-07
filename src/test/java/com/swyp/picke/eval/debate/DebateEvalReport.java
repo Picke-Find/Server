@@ -135,6 +135,9 @@ final class DebateEvalReport {
             md.append("- 규칙: ").append(t.checks().flags().isEmpty() ? "없음" : String.join(", ", t.checks().flags())).append('\n');
             if (t.judge() != null) {
                 md.append("- 채점: ").append(t.judge().scores()).append('\n');
+                if (!t.judge().personaEvidence().isEmpty()) {
+                    md.append("- 철학자다운 문장: ").append(String.join(" / ", t.judge().personaEvidence())).append('\n');
+                }
                 t.judge().issues().forEach(i -> md.append("  - ").append(i).append('\n'));
             }
             md.append("\n> ").append(t.text().replace("\n", "\n>\n> ")).append('\n');

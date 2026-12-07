@@ -143,7 +143,7 @@ class DebateEvalRunner {
                 checks = DebateEvalChecks.check(g.text, c.difficulty(), previousAi, c.mustNotEcho());
                 if (judge != null) {
                     try {
-                        score = judge.judge(userPrompt, g.text);
+                        score = judge.judge(userPrompt, g.text, c.philosopher(), c.difficulty());
                     } catch (Exception e) {
                         judgeError = e.getClass().getSimpleName() + ": " + e.getMessage();
                     }
