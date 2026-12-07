@@ -1,5 +1,6 @@
 package com.swyp.picke.domain.classroom.service.topic;
 
+import com.swyp.picke.global.infra.ai.AiFeature;
 import com.swyp.picke.domain.classroom.dto.request.ClassTopicSuggestRequest;
 import com.swyp.picke.domain.classroom.dto.request.ClassTopicValidationRequest;
 import com.swyp.picke.domain.classroom.dto.response.ClassTopicDraftResponse;
@@ -43,7 +44,7 @@ public class ClassTopicAiService {
 
     public ClassTopicDraftResponse suggest(Long userId, Long draftId, ClassTopicSuggestRequest request) {
         ClassTopicDraftService.PreparedSuggest prepared =
-                draftService.prepareSuggest(userId, draftId, request, aiClient.getModel(), now());
+                draftService.prepareSuggest(userId, draftId, request, aiClient.modelOf(AiFeature.CLASS_TOPIC), now());
         String userPrompt = ClassTopicPrompts.suggestUser(prepared.conditions());
         Attempts attempts = new Attempts(userPrompt);
         AiUsage usage = new AiUsage();
@@ -78,7 +79,7 @@ public class ClassTopicAiService {
 
     public ClassTopicValidationResponse validate(Long userId, Long draftId, ClassTopicValidationRequest request) {
         ClassTopicDraftService.PreparedValidation prepared =
-                draftService.prepareValidation(userId, draftId, request, aiClient.getModel(), now());
+                draftService.prepareValidation(userId, draftId, request, aiClient.modelOf(AiFeature.CLASS_TOPIC), now());
         if (prepared.immediate() != null) {
             return prepared.immediate();
         }
@@ -125,7 +126,7 @@ public class ClassTopicAiService {
         /** 성공하면 응답, 실패하면 null. 더 시도할 수 없으면 stop 을 켠다 */
         private ClassReportAiClient.AiChatResult call(String system, int maxTokens, AiUsage usage) {
             try {
-                ClassReportAiClient.AiChatResult result = aiClient.chatJson(system, prompt, maxTokens);
+                ClassReportAiClient.AiChatResult result = aiClient.chatJson(AiFeature.CLASS_TOPIC, system, prompt, maxTokens);
                 usage.add(result);
                 return result;
             } catch (ReportValidationException e) {

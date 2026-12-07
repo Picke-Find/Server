@@ -71,7 +71,7 @@ public class PerspectiveService {
     private final BattleVoteService BattleVoteService;
     private final UserService userQueryService;
     private final UserRepository userRepository;
-    private final GptModerationService gptModerationService;
+    private final AiPerspectiveModerationService aiPerspectiveModerationService;
     private final S3PresignedUrlService s3PresignedUrlService;
     private final ClassAccessService classAccessService;
     private final ClassDisplayNameResolver classDisplayNameResolver;
@@ -290,7 +290,7 @@ public class PerspectiveService {
             throw new CustomException(ErrorCode.PERSPECTIVE_MODERATION_NOT_FAILED);
         }
         perspective.updateStatus(PerspectiveStatus.PENDING);
-        gptModerationService.moderate(perspectiveId, perspective.getContent());
+        aiPerspectiveModerationService.moderate(perspectiveId, perspective.getContent());
     }
 
     private Perspective findPerspectiveById(Long perspectiveId) {

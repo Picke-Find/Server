@@ -1,5 +1,6 @@
 package com.swyp.picke.domain.classroom.controller;
 
+import com.swyp.picke.global.infra.ai.AiFeature;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -39,7 +40,7 @@ import com.swyp.picke.domain.classroom.repository.ClassroomRepository;
 import com.swyp.picke.domain.classroom.service.debate.ClassDebateInputClassifier;
 import com.swyp.picke.domain.classroom.service.debate.ClassDebatePrompts;
 import com.swyp.picke.domain.classroom.service.debate.ClassDebateService;
-import com.swyp.picke.domain.classroom.service.report.ClassModerationClient;
+import com.swyp.picke.global.infra.ai.moderation.AiModerationClient;
 import com.swyp.picke.domain.classroom.service.report.ClassReportAiClient;
 import com.swyp.picke.domain.classroom.service.topic.ClassTopicPrompts;
 import com.swyp.picke.domain.oauth.jwt.JwtProvider;
@@ -118,7 +119,7 @@ class ClassDebateApiIntegrationTest {
     @MockitoBean
     private ClassReportAiClient aiClient;
     @MockitoBean
-    private ClassModerationClient moderationClient;
+    private AiModerationClient moderationClient;
 
     private String ownerToken;
     private String memberToken;
@@ -133,10 +134,11 @@ class ClassDebateApiIntegrationTest {
         User owner = newUser("선생님");
         ownerToken = tokenOf(owner);
         issueAndRegister(owner);
-        when(aiClient.getModel()).thenReturn("test-model");
-        when(aiClient.getDebateModel()).thenReturn("test-debate-model");
+        when(aiClient.modelOf(AiFeature.CLASS_TOPIC)).thenReturn("test-model");
+        when(aiClient.modelOf(AiFeature.DEBATE_INPUT_CLASSIFY)).thenReturn("test-model");
+        when(aiClient.modelOf(AiFeature.CLASS_DEBATE)).thenReturn("test-debate-model");
         when(moderationClient.flaggedCategories(anyString())).thenReturn(Set.of());
-        when(aiClient.chatJson(eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.CLASS_TOPIC), eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt()))
                 .thenReturn(result(candidatesJson()));
         stubDebate();
 
@@ -209,7 +211,7 @@ class ClassDebateApiIntegrationTest {
                 .andExpect(jsonPath("$.data.messages[0].focus").value("EVIDENCE"))
                 .andExpect(jsonPath("$.data.messages[0].focusLabel").value("근거"))
                 .andExpect(jsonPath("$.data.messages[0].bubbles", hasSize(3)));
-        verify(aiClient).chatJson(eq("test-debate-model"), eq(ClassDebatePrompts.SYSTEM),
+        verify(aiClient).chatJson(eq(AiFeature.CLASS_DEBATE), eq(ClassDebatePrompts.SYSTEM),
                 argThat(p -> p.contains("[라운드] 1 / 3") && p.contains("(아직 없음)") && p.contains("[수준] 중급")
                         && p.contains("[상대 입장 - 당신이 대변] B. 반대 2") && p.contains("[철학자 프로필] 아리스토텔레스") && p.contains("- 성향 등급: 대표=이성")),
                 anyInt());
@@ -227,7 +229,7 @@ class ClassDebateApiIntegrationTest {
                 .andExpect(jsonPath("$.data.messages[1].bubbles", hasSize(1))));
         long userMessage1 = r1.get("messages").get(1).get("messageId").asLong();
         assertThat(r1.get("messages").get(2).get("replyToMessageId").asLong()).isEqualTo(userMessage1);
-        verify(aiClient).chatJson(eq("test-debate-model"), eq(ClassDebatePrompts.SYSTEM),
+        verify(aiClient).chatJson(eq(AiFeature.CLASS_DEBATE), eq(ClassDebatePrompts.SYSTEM),
                 argThat(p -> p.contains("[라운드] 2 / 3") && p.contains("(1라운드 참가자 반박)") && p.contains("첫 번째 반박")),
                 anyInt());
 
@@ -361,12 +363,12 @@ class ClassDebateApiIntegrationTest {
         assertThat(second.getValidForAnalysis()).isFalse();
         assertThat(second.getResponseType()).isEqualTo(ClassDebateResponseType.RETURN_TO_TOPIC);
         // 다음 AI 주장 프롬프트에 주제 복귀 방향이 붙는다 (debate-v5)
-        verify(aiClient).chatJson(eq("test-debate-model"), eq(ClassDebatePrompts.SYSTEM),
+        verify(aiClient).chatJson(eq(AiFeature.CLASS_DEBATE), eq(ClassDebatePrompts.SYSTEM),
                 argThat(p -> p.contains("[라운드] 3 / 3") && p.contains("[응답 방향]") && p.contains("이번 주제와 관련이 없습니다")), anyInt());
 
         // 분류 장애 → 통과, 3번째 반박은 AI 응답이 없어 응답 유형이 없다
         String last = longText("세 번째");
-        when(aiClient.chatJson(eq("test-model"), eq(ClassDebateInputClassifier.SYSTEM), argThat(p -> p != null && p.contains(last)), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.DEBATE_INPUT_CLASSIFY), eq(ClassDebateInputClassifier.SYSTEM), argThat(p -> p != null && p.contains(last)), anyInt()))
                 .thenThrow(new IllegalStateException("down"));
         reply(3, last, "key-3").andExpect(status().isOk());
         ClassDebateMessage third = userMessage(3);
@@ -391,7 +393,7 @@ class ClassDebateApiIntegrationTest {
     @DisplayName("AI 장애: 3회 실패하면 FAILED(반박 불가·재시도 가능), 재시도는 같은 작업으로 성공")
     void failureAndRetry() throws Exception {
         preVote(optionA);
-        when(aiClient.chatJson(eq("test-debate-model"), eq(ClassDebatePrompts.SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.CLASS_DEBATE), eq(ClassDebatePrompts.SYSTEM), anyString(), anyInt()))
                 .thenThrow(new ResourceAccessException("timeout"));
 
         start().andExpect(jsonPath("$.data.status").value("FAILED"))
@@ -419,13 +421,13 @@ class ClassDebateApiIntegrationTest {
         preVote(optionA);
         Map<String, Object> withRound = new HashMap<>(argument(1));
         withRound.put("round", 2);
-        when(aiClient.chatJson(eq("test-debate-model"), eq(ClassDebatePrompts.SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.CLASS_DEBATE), eq(ClassDebatePrompts.SYSTEM), anyString(), anyInt()))
                 .thenReturn(result(withRound))
                 .thenReturn(result(argument(1)));
         start().andExpect(jsonPath("$.data.status").value("WAITING_USER"));
-        verify(aiClient).chatJson(eq("test-debate-model"), eq(ClassDebatePrompts.SYSTEM), argThat(p -> p.contains("[고칠 점]") && p.contains("round 필드")), anyInt());
+        verify(aiClient).chatJson(eq(AiFeature.CLASS_DEBATE), eq(ClassDebatePrompts.SYSTEM), argThat(p -> p.contains("[고칠 점]") && p.contains("round 필드")), anyInt());
 
-        when(aiClient.chatJson(eq("test-debate-model"), eq(ClassDebatePrompts.SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.CLASS_DEBATE), eq(ClassDebatePrompts.SYSTEM), anyString(), anyInt()))
                 .thenReturn(result(Map.of("argument_text", "너무 짧은 주장이에요.", "focus", "EVIDENCE")));
         reply(1, longText("첫 번째 반박"), "key-1")
                 .andExpect(jsonPath("$.data.status").value("FAILED"))
@@ -440,7 +442,7 @@ class ClassDebateApiIntegrationTest {
     @DisplayName("AI 주장 생성 중에 클래스가 삭제되면 비용은 기록하고 주장은 저장하지 않는다 (PRD F16)")
     void classDeletedDuringDebateTurn_doesNotPublish() throws Exception {
         preVote(optionA);
-        when(aiClient.chatJson(eq("test-debate-model"), eq(ClassDebatePrompts.SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.CLASS_DEBATE), eq(ClassDebatePrompts.SYSTEM), anyString(), anyInt()))
                 .thenAnswer(inv -> {
                     Classroom classroom = classroomRepository.findById(classId).orElseThrow();
                     classroom.delete(LocalDateTime.now());
@@ -469,7 +471,7 @@ class ClassDebateApiIntegrationTest {
 
     /** 프롬프트의 라운드를 읽어 그 라운드에 맞는 정상 주장을 돌려준다 */
     private void stubDebate() {
-        when(aiClient.chatJson(eq("test-debate-model"), eq(ClassDebatePrompts.SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.CLASS_DEBATE), eq(ClassDebatePrompts.SYSTEM), anyString(), anyInt()))
                 .thenAnswer(inv -> {
                     Matcher m = ROUND.matcher(inv.getArgument(1));
                     int round = m.find() ? Integer.parseInt(m.group(1)) : 0;
@@ -557,7 +559,7 @@ class ClassDebateApiIntegrationTest {
         Map<String, Object> json = new HashMap<>();
         json.put("input_types", types);
         json.put("valid_argument", validArgument);
-        when(aiClient.chatJson(eq("test-model"), eq(ClassDebateInputClassifier.SYSTEM), argThat(p -> p != null && p.contains(reply)), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.DEBATE_INPUT_CLASSIFY), eq(ClassDebateInputClassifier.SYSTEM), argThat(p -> p != null && p.contains(reply)), anyInt()))
                 .thenReturn(result(json));
     }
 

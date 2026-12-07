@@ -1,29 +1,25 @@
 package com.swyp.picke.domain.battle.thumbnail;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.swyp.picke.domain.admin.dto.battle.request.AdminBattleThumbnailCandidateRequest;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Collectors;
+import com.swyp.picke.global.infra.ai.AiFeature;
+import com.swyp.picke.global.infra.ai.chat.AiChatClient;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
 
 /**
  * 배틀 제목(주제)을 썸네일로 그릴 상징적인 장면 묘사로 바꾼다. A/B 입장이 아니라 제목 자체를 그린다.
  * 토론 원문(안락사, 전쟁 등)을 이미지 프롬프트에 그대로 넣지 않고, 위해를 직접 그리지 않는 은유적 장면으로 옮겨
- * 후보마다 서로 다른 장면을 쓰게 한다. {@code OpenAiEmotionClassifier} 와 같은 방식(RestClient + openai.* 설정)을 쓴다.
+ * 후보마다 서로 다른 장면을 쓰게 한다. AI 호출은 {@link AiChatClient} 의 THUMBNAIL_SCENE 설정을 따른다.
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class ThumbnailSceneWriter {
-
-    private static final int CONNECT_TIMEOUT_MS = 5000;
-    private static final int READ_TIMEOUT_MS = 30000;
 
     private static final String SYSTEM = """
             너는 철학 토론 배틀의 썸네일 일러스트 장면을 기획하는 아트 디렉터다.
@@ -48,22 +44,14 @@ public class ThumbnailSceneWriter {
             아래는 기존 썸네일이 주제를 장면으로 옮긴 예시다. 상징화하는 수준과 방식만 참고하고, 예시의 소재를 그대로 쓰지 않는다.
             """;
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
-
-    @Value("${openai.api-key}")
-    private String apiKey;
-
-    @Value("${openai.url}")
-    private String openaiUrl;
-
-    @Value("${openai.model}")
-    private String model;
+    private final AiChatClient aiChatClient;
 
     /** 실패하면 빈 목록을 돌려준다. 호출부는 배틀 원문으로 대체한다. */
     public List<String> write(
             AdminBattleThumbnailCandidateRequest request, int count, List<ReferenceImage> references) {
         try {
-            JsonNode root = call(SYSTEM.formatted(count) + examples(references), describeBattle(request));
+            JsonNode root = aiChatClient.chatJson(AiFeature.THUMBNAIL_SCENE,
+                    SYSTEM.formatted(count) + examples(references), describeBattle(request));
             List<String> scenes = new ArrayList<>();
             for (JsonNode scene : root.path("scenes")) {
                 String text = scene.asText("").trim();
@@ -96,32 +84,5 @@ public class ThumbnailSceneWriter {
 
     private static String orEmpty(String value) {
         return value == null ? "" : value.trim();
-    }
-
-    private JsonNode call(String systemPrompt, String userPrompt) throws Exception {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(CONNECT_TIMEOUT_MS);
-        factory.setReadTimeout(READ_TIMEOUT_MS);
-        RestClient restClient = RestClient.builder().requestFactory(factory).build();
-
-        Map<String, Object> requestBody = Map.of(
-                "model", model,
-                "response_format", Map.of("type", "json_object"),
-                "messages", List.of(
-                        Map.of("role", "system", "content", systemPrompt),
-                        Map.of("role", "user", "content", userPrompt)));
-
-        Map<?, ?> response = restClient.post()
-                .uri(openaiUrl)
-                .header("Authorization", "Bearer " + apiKey)
-                .header("Content-Type", "application/json")
-                .body(requestBody)
-                .retrieve()
-                .body(Map.class);
-
-        List<?> choices = (List<?>) response.get("choices");
-        Map<?, ?> choice = (Map<?, ?>) choices.get(0);
-        Map<?, ?> message = (Map<?, ?>) choice.get("message");
-        return objectMapper.readTree((String) message.get("content"));
     }
 }

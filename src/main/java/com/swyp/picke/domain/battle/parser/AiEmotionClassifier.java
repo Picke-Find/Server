@@ -8,22 +8,20 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import com.swyp.picke.global.infra.ai.AiFeature;
+import com.swyp.picke.global.infra.ai.chat.AiChatClient;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
 
 /**
- * OpenAI Chat Completions 로 감정 톤/효과 태그를 한 번에 배치 분류한다.
- * {@code GptPerspectiveGenerationService} 와 같은 방식(RestClient + openai.* 설정)을 쓴다.
+ * AI 로 대본 감정 톤/효과 태그를 한 번에 배치 분류하고, 발화자 입장과 오프닝 요약도 만든다.
+ * AI 호출은 {@link AiChatClient} 의 BATTLE_SCRIPT 설정을 따른다.
  */
 @Slf4j
 @Component
-public class OpenAiEmotionClassifier implements EmotionClassifier {
-
-    private static final int CONNECT_TIMEOUT_MS = 5000;
-    private static final int READ_TIMEOUT_MS = 30000;
+@RequiredArgsConstructor
+public class AiEmotionClassifier implements EmotionClassifier {
 
     private static final String TONE_VALUES =
             "NEUTRAL, ANGRY, SAD, EMBARRASSED, EMPHASIS, WHISPERING, SOFT_TONE, BREATHY, EXCITED";
@@ -52,14 +50,7 @@ public class OpenAiEmotionClassifier implements EmotionClassifier {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    @Value("${openai.api-key}")
-    private String apiKey;
-
-    @Value("${openai.url}")
-    private String openaiUrl;
-
-    @Value("${openai.emotion.model:gpt-4o-mini}")
-    private String model;
+    private final AiChatClient aiChatClient;
 
     @Override
     public Map<Integer, ScriptEmotion> classify(String battleTitle, List<ScriptLine> lines) {
@@ -77,7 +68,7 @@ public class OpenAiEmotionClassifier implements EmotionClassifier {
             String userPrompt = "배틀 제목: " + battleTitle + "\n대사 목록(JSON):\n"
                     + objectMapper.writeValueAsString(payload);
 
-            JsonNode root = call(CLASSIFY_SYSTEM, userPrompt);
+            JsonNode root = aiChatClient.chatJson(AiFeature.BATTLE_SCRIPT, CLASSIFY_SYSTEM, userPrompt);
             Map<Integer, ScriptEmotion> out = new HashMap<>();
             for (JsonNode item : root.path("results")) {
                 int index = item.path("index").asInt(-1);
@@ -107,7 +98,7 @@ public class OpenAiEmotionClassifier implements EmotionClassifier {
                     + "\nB안: " + optionBTitle
                     + "\n발화자: " + String.join(", ", speakers);
 
-            JsonNode root = call(BIND_SYSTEM, userPrompt);
+            JsonNode root = aiChatClient.chatJson(AiFeature.BATTLE_SCRIPT, BIND_SYSTEM, userPrompt);
             Map<String, String> out = new HashMap<>();
             JsonNode bindings = root.path("bindings");
             bindings.fieldNames().forEachRemaining(name -> {
@@ -130,39 +121,12 @@ public class OpenAiEmotionClassifier implements EmotionClassifier {
         }
         try {
             String userPrompt = "배틀 제목: " + battleTitle + "\n오프닝 전문:\n" + openingText;
-            JsonNode root = call(SUMMARY_SYSTEM, userPrompt);
+            JsonNode root = aiChatClient.chatJson(AiFeature.BATTLE_SCRIPT, SUMMARY_SYSTEM, userPrompt);
             String summary = root.path("summary").asText(null);
             return (summary == null || summary.isBlank()) ? Optional.empty() : Optional.of(summary.trim());
         } catch (Exception e) {
             log.warn("[EmotionClassifier] 오프닝 요약 생성 실패", e);
             return Optional.empty();
         }
-    }
-
-    private JsonNode call(String systemPrompt, String userPrompt) throws Exception {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(CONNECT_TIMEOUT_MS);
-        factory.setReadTimeout(READ_TIMEOUT_MS);
-        RestClient restClient = RestClient.builder().requestFactory(factory).build();
-
-        Map<String, Object> requestBody = Map.of(
-                "model", model,
-                "response_format", Map.of("type", "json_object"),
-                "messages", List.of(
-                        Map.of("role", "system", "content", systemPrompt),
-                        Map.of("role", "user", "content", userPrompt)));
-
-        Map<?, ?> response = restClient.post()
-                .uri(openaiUrl)
-                .header("Authorization", "Bearer " + apiKey)
-                .header("Content-Type", "application/json")
-                .body(requestBody)
-                .retrieve()
-                .body(Map.class);
-
-        List<?> choices = (List<?>) response.get("choices");
-        Map<?, ?> choice = (Map<?, ?>) choices.get(0);
-        Map<?, ?> message = (Map<?, ?>) choice.get("message");
-        return objectMapper.readTree((String) message.get("content"));
     }
 }

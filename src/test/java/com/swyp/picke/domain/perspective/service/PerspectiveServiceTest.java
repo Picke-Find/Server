@@ -64,7 +64,7 @@ class PerspectiveServiceTest {
     private UserRepository userRepository;
 
     @Mock
-    private GptModerationService gptModerationService;
+    private AiPerspectiveModerationService aiPerspectiveModerationService;
 
     @Mock
     private S3PresignedUrlService s3PresignedUrlService;

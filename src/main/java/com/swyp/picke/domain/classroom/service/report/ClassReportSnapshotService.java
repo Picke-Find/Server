@@ -1,5 +1,6 @@
 package com.swyp.picke.domain.classroom.service.report;
 
+import com.swyp.picke.global.infra.ai.AiFeature;
 import com.swyp.picke.domain.battle.entity.Battle;
 import com.swyp.picke.domain.battle.entity.BattleOption;
 import com.swyp.picke.domain.battle.repository.BattleOptionRepository;
@@ -167,8 +168,8 @@ public class ClassReportSnapshotService {
                 .classroom(classroom)
                 .member(member)
                 .build()));
-        job.start(type == AiJobType.CLASS_INSIGHT ? aiClient.getInsightModel()
-                : type == AiJobType.MEMBER_REPORT ? aiClient.getMemberReportModel() : aiClient.getModel(), now);
+        job.start(type == AiJobType.CLASS_INSIGHT ? aiClient.modelOf(AiFeature.CLASS_INSIGHT)
+                : type == AiJobType.MEMBER_REPORT ? aiClient.modelOf(AiFeature.MEMBER_REPORT) : aiClient.modelOf(AiFeature.CLASS_TOPIC), now);
         report.startGenerating(job);
         return job;
     }
