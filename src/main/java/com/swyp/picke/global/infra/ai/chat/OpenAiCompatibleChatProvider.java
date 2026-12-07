@@ -67,12 +67,16 @@ public class OpenAiCompatibleChatProvider implements AiChatProvider {
         boolean truncated = "length".equals(choice.get("finish_reason"));
         Integer inputTokens = null;
         Integer outputTokens = null;
+        Integer cachedInputTokens = null;
         if (response.get("usage") instanceof Map<?, ?> usage) {
             inputTokens = toInt(usage.get("prompt_tokens"));
             outputTokens = toInt(usage.get("completion_tokens"));
+            if (usage.get("prompt_tokens_details") instanceof Map<?, ?> details) {
+                cachedInputTokens = toInt(details.get("cached_tokens"));
+            }
         }
         String responseModel = response.get("model") instanceof String m ? m : model;
-        return new AiChatResult(content, truncated, inputTokens, outputTokens, responseModel);
+        return new AiChatResult(content, truncated, inputTokens, outputTokens, cachedInputTokens, responseModel);
     }
 
     private static Integer toInt(Object value) {

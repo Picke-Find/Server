@@ -221,7 +221,7 @@ public class ClassDebateSessionService {
                         .member(session.getMember())
                         .build()));
         job.start(model, now);
-        job.succeed(classification.inputTokens(), classification.outputTokens(), now);
+        job.succeed(classification.inputTokens(), classification.outputTokens(), classification.cachedInputTokens(), now);
     }
 
     // ---------- 재시도 ----------
@@ -255,7 +255,7 @@ public class ClassDebateSessionService {
         if (session.getClassroom().getStatus() == ClassStatus.DELETED) {
             // 생성 중에 클래스가 삭제됐다. AI 호출 자체는 끝났으니 작업은 성공으로 두어 토큰 비용을 남기고, 주장은 게시하지 않는다 (PRD F16)
             addExtraAttempts(job, usage);
-            job.succeed(usage.inputTokens(), usage.outputTokens(), now);
+            job.succeed(usage.inputTokens(), usage.outputTokens(), usage.cachedInputTokens(), now);
             return;
         }
         if (messageRepository.findBySessionIdAndRoundIndexAndSpeaker(session.getId(), turn.round(), ClassDebateSpeaker.AI).isEmpty()) {
@@ -276,7 +276,7 @@ public class ClassDebateSessionService {
         }
         session.waitForUser();
         addExtraAttempts(job, usage);
-        job.succeed(usage.inputTokens(), usage.outputTokens(), now);
+        job.succeed(usage.inputTokens(), usage.outputTokens(), usage.cachedInputTokens(), now);
     }
 
     @Transactional

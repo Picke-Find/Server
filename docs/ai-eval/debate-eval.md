@@ -21,7 +21,7 @@ API 키는 환경변수(`OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`
 | `EVAL_JUDGE` | true | false 면 규칙 지표만 |
 | `EVAL_REPEAT` | 1 | 케이스 반복 횟수 |
 | `EVAL_CASES` | (전체) | 케이스 id 쉼표 목록 |
-| `EVAL_PRICE_IN` / `EVAL_PRICE_OUT` | (없음) | 평가 모델 1M 토큰당 USD. 주면 클래스 1회(30명 × 3라운드) 비용을 계산 |
+| `EVAL_PRICE_IN` / `EVAL_PRICE_OUT` / `EVAL_PRICE_CACHED` | (없음) | 평가 모델 1M 토큰당 USD. 주면 클래스 1회(30명 × 3라운드) 비용을 계산. 캐시 단가까지 주면 캐시 할인을 반영 (gpt-5.4-mini: 0.75 / 4.5 / 0.075) |
 | `EVAL_LABEL` | (없음) | 결과 폴더 이름 뒤에 붙일 표시 |
 
 결과: `build/eval/debate/<시각>-<모델>[-라벨]/`

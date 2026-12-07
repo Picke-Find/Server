@@ -18,7 +18,7 @@ class AiChatClientTest {
 
     private static final String OK = """
             {"model":"gpt-x-2026","choices":[{"message":{"content":"{\\"a\\":1}"},"finish_reason":"stop"}],
-             "usage":{"prompt_tokens":12,"completion_tokens":5}}
+             "usage":{"prompt_tokens":12,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":8}}}
             """;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -51,6 +51,7 @@ class AiChatClientTest {
             assertThat(result.truncated()).isFalse();
             assertThat(result.inputTokens()).isEqualTo(12);
             assertThat(result.outputTokens()).isEqualTo(5);
+            assertThat(result.cachedInputTokens()).isEqualTo(8);
         }
     }
 
@@ -86,6 +87,7 @@ class AiChatClientTest {
                 "m");
         assertThat(result.truncated()).isTrue();
         assertThat(result.inputTokens()).isNull();
+        assertThat(result.cachedInputTokens()).isNull(); // 캐시 정보를 주지 않는 제공자
     }
 
     @Test

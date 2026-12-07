@@ -348,7 +348,7 @@ public class ClassTopicDraftService {
 
     private static void succeedJob(AiJob job, AiUsage usage, LocalDateTime now) {
         addExtraAttempts(job, usage);
-        job.succeed(usage.inputTokens(), usage.outputTokens(), now);
+        job.succeed(usage.inputTokens(), usage.outputTokens(), usage.cachedInputTokens(), now);
     }
 
     private static void finishJob(AiJob job, String errorCode, boolean rejected, AiUsage usage, LocalDateTime now) {
