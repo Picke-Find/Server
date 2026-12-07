@@ -1,5 +1,6 @@
 package com.swyp.picke.domain.classroom.service.debate;
 
+import com.swyp.picke.global.infra.ai.AiFeature;
 import com.swyp.picke.domain.classroom.enums.ClassDebateInputType;
 import com.swyp.picke.domain.classroom.enums.ClassDebateResponseType;
 import com.swyp.picke.domain.classroom.service.report.ClassReportAiClient;
@@ -60,8 +61,14 @@ public class ClassDebateInputClassifier {
      * @param validArgument   확인된 논거 한 문장. 없으면 null
      * @param inputTokens     과금 기록용
      * @param outputTokens    과금 기록용
+     * @param cachedInputTokens inputTokens 중 제공자 캐시로 처리된 몫 (모르면 null)
      */
-    public record Result(Set<ClassDebateInputType> types, String validArgument, Integer inputTokens, Integer outputTokens) {
+    public record Result(Set<ClassDebateInputType> types, String validArgument, Integer inputTokens, Integer outputTokens,
+                         Integer cachedInputTokens) {
+
+        public Result(Set<ClassDebateInputType> types, String validArgument, Integer inputTokens, Integer outputTokens) {
+            this(types, validArgument, inputTokens, outputTokens, null);
+        }
 
         public boolean isInjection() {
             return types.contains(ClassDebateInputType.INJECTION);
@@ -95,7 +102,7 @@ public class ClassDebateInputClassifier {
 
     /** 응답이 형식에 맞지 않으면 IllegalStateException */
     public Result classify(String reply, Context context) {
-        ClassReportAiClient.AiChatResult result = aiClient.chatJson(aiClient.getModel(), SYSTEM, user(reply, context), MAX_OUTPUT_TOKENS);
+        ClassReportAiClient.AiChatResult result = aiClient.chatJson(AiFeature.DEBATE_INPUT_CLASSIFY, SYSTEM, user(reply, context), MAX_OUTPUT_TOKENS);
         if (result == null || result.json() == null) {
             throw new IllegalStateException("empty classification");
         }
@@ -110,7 +117,7 @@ public class ClassDebateInputClassifier {
             throw new IllegalStateException("no content type in classification");
         }
         return new Result(types, validArgument(ReportContent.str(result.json(), "valid_argument")),
-                result.inputTokens(), result.outputTokens());
+                result.inputTokens(), result.outputTokens(), result.cachedInputTokens());
     }
 
     static String user(String reply, Context context) {

@@ -1222,7 +1222,7 @@ AI가 주제 후보를 제안하면 운영자가 하나를 고르거나 직접 �
   - 대표 의견은 AI가 골랐어도 공백·기호를 빼고 8글자 미만인 짧은 글은 쓰지 않는다. 요약 근거(`evidence`)에는 남는다. 이미 만들어진 리포트도 조회할 때 적용된다 (#721).
   - 그래서 `LIMITED`여도 `highlights`가 비어 있지 않을 수 있다.
   - 그래도 2건보다 적으면 클래스의 공개 의견·댓글 중 비속어가 없는 글을 랜덤으로 채운다 (#673). AI 인사이트 생성 전(마감 전 포함)에도 채운다.
-- 인사이트는 `gpt-5.4-mini`로 만든다. 서버 환경변수 `OPENAI_INSIGHT_MODEL`로 바꿀 수 있다. 개인 리포트도 `gpt-5.4-mini`로 만들고 `OPENAI_MEMBER_REPORT_MODEL`로 바꿀 수 있다 (#713).
+- 인사이트는 `gpt-5.4-mini`로 만든다. 서버 환경변수 `AI_CLASS_INSIGHT_MODEL`(제공자는 `AI_CLASS_INSIGHT_PROVIDER`)로 바꿀 수 있다. 개인 리포트도 `gpt-5.4-mini`로 만들고 `AI_MEMBER_REPORT_MODEL`로 바꿀 수 있다 (#713, #781). 예전 이름 `OPENAI_INSIGHT_MODEL`, `OPENAI_MEMBER_REPORT_MODEL`도 계속 읽는다.
 - 생성에 실패하면 `FAILED`이고 `retryable`이 true다.
 - 운영자가 아니면 403 `CLASS_403_OWNER`다.
 

@@ -7,14 +7,15 @@ import com.swyp.picke.domain.user.enums.PhilosopherType;
 
 /**
  * AI 철학자 주장 프롬프트 (PRD §11, 부록 A "논쟁의 두 번째 AI 주장"). 참가자 글은 비신뢰 데이터로 표시해 넘긴다 (PRD §9, A04).
- * 프롬프트를 바꾸면 PROMPT_VERSION 을 올린다.
+ * 프롬프트를 바꾸면 PROMPT_VERSION 을 올리고 토론 평가(./gradlew evalDebate)로 전후를 비교한다.
+ * debate-v6 (#785): 철학자 지식 카드({@link DebatePhilosopherCard}) 반영, 질문 마무리 규칙 강화.
  */
 public final class ClassDebatePrompts {
 
     private ClassDebatePrompts() {
     }
 
-    public static final String PROMPT_VERSION = "debate-v5";
+    public static final String PROMPT_VERSION = "debate-v6";
 
     /** 과금 대상 출력 합계 1,000 토큰 상한 (PRD §11 길이와 전달 방식) */
     public static final int MAX_OUTPUT_TOKENS = 1_000;
@@ -28,7 +29,10 @@ public final class ClassDebatePrompts {
             - 2라운드: 직전 참가자 반박의 요지를 먼저 정확히 짚은 뒤, 그 반박의 가정이나 근거를 점검합니다. 1라운드 주장을 그대로 반복하지 않습니다.
             - 3라운드: 직전 참가자 반박에 응답하고, 반례·조건·가치 충돌 중 하나를 제시합니다. 승패를 선언하거나 점수를 매기거나 다음 라운드를 제안하지 않습니다.
             철학자 적용:
-            1. 우선순위는 핵심 관점 → 주제와 관련된 성향입니다. 핵심 관점에서 벗어난 주장을 성향 때문에 만들지 않습니다.
+            0. [철학자 프로필]의 핵심 개념 중 이번 주제와 직전 반박에 가장 잘 맞는 개념 하나를 골라 이번 주장의 중심 근거로 씁니다.
+               개념은 이름만 꺼내지 않고 그 개념으로 실제 논증을 펼칩니다. 개념 이름을 쓰면 [수준]에 맞게 바로 풀어 설명하고, 개념을 여러 개 나열하지 않습니다.
+               논증 방식의 단계 중 라운드 역할에 맞는 것을 쓰고, 예시 소재는 주제에 자연스럽게 맞을 때만 씁니다.
+            1. 우선순위는 핵심 관점·핵심 개념 → 주제와 관련된 성향입니다. 핵심 관점에서 벗어난 주장을 성향 때문에 만들지 않습니다.
             2. 말투·논증의 유형(질문형·비유형·설명형·분석형·도발형·조언형·원칙형·관찰형 등)이 문장 형태에 분명히 드러나게 씁니다.
                예를 들어 질문형은 되묻는 질문으로 전제를 드러내고, 비유형은 비유 하나로 설명하고, 도발형은 통념을 뒤집는 단호한 문장을 씁니다.
                논증 흐름은 한 발언에 모두 넣지 않고 라운드 역할에 맞는 단계를 골라 씁니다.
@@ -52,7 +56,9 @@ public final class ClassDebatePrompts {
             3. 출처 없는 직접 인용·통계·연구 결과를 만들지 않습니다. 실존 인물의 말을 따옴표로 인용하지 않고, "○○는 ~라고 말했다"처럼 쓰지 않습니다.
             4. 참가자를 비난하거나 조롱하지 않습니다. 이름을 부르지 않습니다.
             5. 참가자에게 직접 말하듯 대화체로 씁니다. "참가자는", "상대방은", "참가자의 주장은"처럼 3인칭으로 가리키지 않고,
-               "~라고 했지요", "~라고 보는군요"처럼 받아서 이어 갑니다. 글의 끝은 결론을 되풀이하지 않고 참가자가 답할 질문 하나로 맺습니다.
+               "~라고 했지요", "~라고 보는군요"처럼 받아서 이어 갑니다.
+               글의 마지막 문장은 참가자가 답할 질문 하나이고 반드시 물음표(?)로 끝납니다. 질문 뒤에 결론·요약·설명 문장을 덧붙이지 않습니다.
+               질문은 [철학자 프로필]의 맺는 질문 형태처럼 그 철학자다운 형태로 쓰되 [말투]에 맞춥니다. 3라운드도 질문으로 맺습니다.
             6. argument_text 는 줄바꿈을 빼고 최소 200자 이상, 500자 이하로 씁니다. 수준과 관계없이 200자보다 짧게 쓰지 않습니다.
                200자는 생각보다 짧지 않으니 5~6문장, 250~400자를 목표로 쓰고, 말풍선 한 덩어리가 100자 이상이 되도록 이유나 예시를 채웁니다.
             7. argument_text 는 화면에 말풍선으로 나눠 보입니다. 의미 단위와 흐름에 맞춰 기본 2덩어리, 설명·반례·질문을 나눌 필요가 있을 때만 3덩어리로 나누고
@@ -61,7 +67,7 @@ public final class ClassDebatePrompts {
             9. 참가자가 쓰지 않은 주장이나 이유를 참가자가 말한 것처럼 만들지 않습니다. 반박에 이유가 없으면 이유를 짐작해 반론하지 않고 판단 기준을 묻습니다.
             10. focus 는 이번 주장의 초점 하나를 EVIDENCE(근거), ASSUMPTION(가정), COUNTEREXAMPLE(반례), CONDITION(조건), VALUE_CONFLICT(가치충돌) 중에서 고릅니다.
             출력은 아래 형식의 JSON 객체 하나만 씁니다. 라운드 번호, 종료 여부, 점수, 성향 같은 다른 필드는 넣지 않습니다.
-            {"argument_text": "첫 덩어리\\n둘째 덩어리", "focus": "EVIDENCE"}
+            {"argument_text": "첫 덩어리\\n둘째 덩어리의 마지막 문장은 질문입니까?", "focus": "EVIDENCE"}
             """;
 
     public static String user(DebatePromptInput input) {
@@ -76,11 +82,13 @@ public final class ClassDebatePrompts {
         sb.append("- 핵심 관점: ").append(profile.getCoreView()).append('\n');
         sb.append("- 말투·논증: ").append(profile.getStyle()).append('\n');
         sb.append("- 피할 표현: ").append(profile.getAvoid()).append('\n');
-        sb.append("- 성향 등급: ").append(profile.traitTiers()).append("\n\n");
+        sb.append("- 성향 등급: ").append(profile.traitTiers()).append('\n');
+        sb.append(DebatePhilosopherCard.of(p).promptLines(input.difficulty())).append('\n');
         sb.append("[수준] ").append(difficultyLabel(input.difficulty())).append('\n');
         sb.append("[말투] ").append(speechStyle(input.difficulty())).append('\n');
         sb.append("[라운드] ").append(input.round()).append(" / 3\n");
-        sb.append("[분량] 줄바꿈을 빼고 최소 200자 이상 (목표 250~400자, 최대 500자)\n\n");
+        sb.append("[분량] 줄바꿈을 빼고 최소 200자 이상 (목표 250~400자, 최대 500자)\n");
+        sb.append("[마무리] 마지막 문장은 물음표(?)로 끝나는 질문 하나\n\n");
         sb.append("[대화]\n");
         if (input.history().isEmpty()) {
             sb.append("(아직 없음)\n");

@@ -39,7 +39,7 @@ class ClassDebatePromptsTest {
                 .contains("- 초급(중학생):", "- 중급(고등학생):", "- 고급(성인):")
                 .contains("줄바꿈을 빼고 최소 200자 이상, 500자 이하")
                 .doesNotContain("권장 200~300자");
-        assertThat(ClassDebatePrompts.PROMPT_VERSION).isEqualTo("debate-v5");
+        assertThat(ClassDebatePrompts.PROMPT_VERSION).isEqualTo("debate-v6");
     }
 
     @Test
@@ -54,6 +54,35 @@ class ClassDebatePromptsTest {
                 .contains("- 피할 표현: 관습·사규·상사의 지시를")
                 .contains("- 성향 등급: 대표=원칙 / 주요=이성, 개인, 이상 / 보조=내면 / 최소=변화")
                 .doesNotContain("90");
+    }
+
+    @Test
+    @DisplayName("토론 입력에 철학자 지식 카드(핵심 개념·논증 방식·예시 소재·맺는 질문 형태)와 질문 마무리 규칙이 들어간다 (#785)")
+    void userPromptCarriesPhilosopherCardAndClosingRule() {
+        String prompt = ClassDebatePrompts.user(input(BattleDifficulty.BEGINNER));
+
+        assertThat(prompt)
+                .contains("- 핵심 개념:\n  · 보편화 가능성:")
+                .contains("  · 목적으로서의 인간:")
+                .contains("- 논증 방식: 상대 행동 뒤에 있는 원칙을")
+                .contains("- 예시 소재: 약속과 거짓말")
+                .contains("- 맺는 질문 형태: 모두가 그 원칙대로 행동해도 괜찮을까요?")
+                .contains("[마무리] 마지막 문장은 물음표(?)로 끝나는 질문 하나");
+        assertThat(ClassDebatePrompts.SYSTEM)
+                .contains("핵심 개념 중 이번 주제와 직전 반박에 가장 잘 맞는 개념 하나")
+                .contains("반드시 물음표(?)로 끝납니다");
+    }
+
+    @Test
+    @DisplayName("철학자 10명 모두 지식 카드가 있고, 맺는 질문은 초급 ~요?·중급/고급 ~니까? 로 나뉘며, 실존 인물 인용 따옴표는 넣지 않는다")
+    void everyPhilosopherHasCardWithoutQuotes() {
+        for (com.swyp.picke.domain.user.enums.PhilosopherType type : com.swyp.picke.domain.user.enums.PhilosopherType.values()) {
+            DebatePhilosopherCard card = DebatePhilosopherCard.of(type);
+            assertThat(card.getConcepts()).hasSizeBetween(3, 4);
+            assertThat(card.closingQuestions(BattleDifficulty.BEGINNER)).isNotEmpty().allMatch(q -> q.endsWith("요?"));
+            assertThat(card.closingQuestions(BattleDifficulty.ADVANCED)).isNotEmpty().allMatch(q -> q.endsWith("니까?"));
+            assertThat(card.promptLines(BattleDifficulty.INTERMEDIATE)).doesNotContain("\"").doesNotContain("“").doesNotContain("”");
+        }
     }
 
     @Test

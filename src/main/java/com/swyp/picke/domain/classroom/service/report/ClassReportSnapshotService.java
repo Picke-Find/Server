@@ -1,5 +1,6 @@
 package com.swyp.picke.domain.classroom.service.report;
 
+import com.swyp.picke.global.infra.ai.AiFeature;
 import com.swyp.picke.domain.battle.entity.Battle;
 import com.swyp.picke.domain.battle.entity.BattleOption;
 import com.swyp.picke.domain.battle.repository.BattleOptionRepository;
@@ -167,8 +168,8 @@ public class ClassReportSnapshotService {
                 .classroom(classroom)
                 .member(member)
                 .build()));
-        job.start(type == AiJobType.CLASS_INSIGHT ? aiClient.getInsightModel()
-                : type == AiJobType.MEMBER_REPORT ? aiClient.getMemberReportModel() : aiClient.getModel(), now);
+        job.start(type == AiJobType.CLASS_INSIGHT ? aiClient.modelOf(AiFeature.CLASS_INSIGHT)
+                : type == AiJobType.MEMBER_REPORT ? aiClient.modelOf(AiFeature.MEMBER_REPORT) : aiClient.modelOf(AiFeature.CLASS_TOPIC), now);
         report.startGenerating(job);
         return job;
     }
@@ -178,7 +179,7 @@ public class ClassReportSnapshotService {
     public void complete(Long reportId, Long jobId, Map<String, Object> validated, ClassReportAiClient.AiChatResult result, LocalDateTime now) {
         ClassReport report = classReportRepository.findById(reportId).orElseThrow();
         AiJob job = aiJobRepository.findById(jobId).orElseThrow();
-        job.succeed(result.inputTokens(), result.outputTokens(), now);
+        job.succeed(result.inputTokens(), result.outputTokens(), result.cachedInputTokens(), now);
         if (report.isObsolete()) {
             // 생성 중에 클래스가 삭제됐거나 멤버가 나갔다. 비용은 기록하되 결과는 게시하지 않는다 (PRD F16)
             report.cancel();

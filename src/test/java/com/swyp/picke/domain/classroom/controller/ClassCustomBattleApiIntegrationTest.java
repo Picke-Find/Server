@@ -1,5 +1,6 @@
 package com.swyp.picke.domain.classroom.controller;
 
+import com.swyp.picke.global.infra.ai.AiFeature;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -106,8 +107,8 @@ class ClassCustomBattleApiIntegrationTest {
         owner = newUser("선생님");
         ownerToken = tokenOf(owner, UserRole.USER);
         issueAndRegister(owner);
-        when(aiClient.getModel()).thenReturn("test-model");
-        when(aiClient.chatJson(eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt()))
+        when(aiClient.modelOf(AiFeature.CLASS_TOPIC)).thenReturn("test-model");
+        when(aiClient.chatJson(eq(AiFeature.CLASS_TOPIC), eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt()))
                 .thenReturn(new ClassReportAiClient.AiChatResult(candidatesJson(), "{}", 100, 200));
     }
 
