@@ -6,6 +6,7 @@ import com.swyp.picke.global.common.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -16,7 +17,10 @@ import lombok.NoArgsConstructor;
 
 @Getter
 @Entity
-@Table(name = "perspective_comments")
+@Table(name = "perspective_comments", indexes = {
+        // 관점별 댓글 목록 (#773)
+        @Index(name = "idx_perspective_comments_perspective", columnList = "perspective_id")
+})
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PerspectiveComment extends BaseEntity {
 

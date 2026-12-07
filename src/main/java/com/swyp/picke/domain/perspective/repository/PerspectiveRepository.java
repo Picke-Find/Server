@@ -57,6 +57,10 @@ public interface PerspectiveRepository extends JpaRepository<Perspective, Long> 
     // 베댓 보상 배치: 일반 배틀 의견만
     List<Perspective> findByBattleIdAndClassroomIsNullAndStatusOrderByLikeCountDescCreatedAtDesc(Long battleId, PerspectiveStatus status, Pageable pageable);
 
+    // 운영자 인사이트: 클래스 공개 관점과 선택지를 한 번에 (먼저 쓴 순)
+    @Query("select p from Perspective p join fetch p.option where p.classroom.id = :classId and p.status = :status order by p.createdAt asc, p.id asc")
+    List<Perspective> findClassPostsWithOption(@Param("classId") Long classId, @Param("status") PerspectiveStatus status);
+
     // 주간 베스트 관점: 배틀 제목과 작성자가 고른 선택지를 함께 보여 준다
     @Query("select p from Perspective p join fetch p.battle join fetch p.option where p.id in :ids")
     List<Perspective> findAllWithBattleAndOptionByIdIn(@Param("ids") List<Long> ids);

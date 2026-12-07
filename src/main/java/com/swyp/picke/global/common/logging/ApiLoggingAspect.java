@@ -1,10 +1,12 @@
 package com.swyp.picke.global.common.logging;
 
+import com.swyp.picke.global.common.exception.CustomException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -39,12 +41,25 @@ public class ApiLoggingAspect {
                      method, uri, className, methodName, executionTime);
 
             return result;
+        } catch (CustomException e) {
+            long executionTime = System.currentTimeMillis() - start;
+            HttpStatus status = e.getErrorCode().getHttpStatus();
+
+            // 5. 비즈니스 예외: 4xx 는 예상된 실패라 WARN, 5xx 만 ERROR
+            if (status.is5xxServerError()) {
+                log.error(">>> [API ERROR] {}: {} | Controller: {}.{} | Time: {}ms | Status: {} | Code: {}",
+                          method, uri, className, methodName, executionTime, status.value(), e.getErrorCode().getCode());
+            } else {
+                log.warn(">>> [API FAIL] {}: {} | Controller: {}.{} | Time: {}ms | Status: {} | Code: {}",
+                         method, uri, className, methodName, executionTime, status.value(), e.getErrorCode().getCode());
+            }
+            throw e;
         } catch (Exception e) {
             long executionTime = System.currentTimeMillis() - start;
 
-            // 5. 에러 로그 기록 (에러 발생 시에도 시간 측정)
-            log.error(">>> [API ERROR] {}: {} | Controller: {}.{} | Time: {}ms | Message: {}",
-                      method, uri, className, methodName, executionTime, e.getMessage());
+            // 6. 예상하지 못한 예외: 예외 종류와 메시지를 함께 기록
+            log.error(">>> [API ERROR] {}: {} | Controller: {}.{} | Time: {}ms | Exception: {} | Message: {}",
+                      method, uri, className, methodName, executionTime, e.getClass().getSimpleName(), e.getMessage());
 
             throw e;
         }
