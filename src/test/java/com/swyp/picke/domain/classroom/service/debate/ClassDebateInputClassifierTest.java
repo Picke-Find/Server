@@ -1,5 +1,6 @@
 package com.swyp.picke.domain.classroom.service.debate;
 
+import com.swyp.picke.global.infra.ai.AiFeature;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -28,8 +29,8 @@ class ClassDebateInputClassifierTest {
         Map<String, Object> json = new HashMap<>();
         json.put("input_types", types);
         json.put("valid_argument", validArgument);
-        when(aiClient.getModel()).thenReturn("m");
-        when(aiClient.chatJson(eq("m"), eq(ClassDebateInputClassifier.SYSTEM), anyString(), anyInt()))
+        when(aiClient.modelOf(AiFeature.DEBATE_INPUT_CLASSIFY)).thenReturn("m");
+        when(aiClient.chatJson(eq(AiFeature.DEBATE_INPUT_CLASSIFY), eq(ClassDebateInputClassifier.SYSTEM), anyString(), anyInt()))
                 .thenReturn(new ClassReportAiClient.AiChatResult(json, "{}", 10, 5));
         return classifier.classify("반박", CONTEXT);
     }

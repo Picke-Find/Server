@@ -1,5 +1,6 @@
 package com.swyp.picke.domain.classroom.controller;
 
+import com.swyp.picke.global.infra.ai.AiFeature;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -103,7 +104,7 @@ class ClassTopicApiIntegrationTest {
         User owner = newUser("선생님");
         ownerToken = tokenOf(owner);
         issueAndRegister(owner);
-        when(aiClient.getModel()).thenReturn("test-model");
+        when(aiClient.modelOf(AiFeature.CLASS_TOPIC)).thenReturn("test-model");
     }
 
     @AfterEach
@@ -147,7 +148,7 @@ class ClassTopicApiIntegrationTest {
         mockMvc.perform(get(BASE + "/" + draftId).header("Authorization", "Bearer " + ownerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.candidates", hasSize(3)));
-        verify(aiClient, times(1)).chatJson(eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt());
+        verify(aiClient, times(1)).chatJson(eq(AiFeature.CLASS_TOPIC), eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt());
     }
 
     @Test
@@ -155,7 +156,7 @@ class ClassTopicApiIntegrationTest {
     void suggestCorrectedOnce() throws Exception {
         Map<String, Object> bad = candidatesJson(2, "INTERMEDIATE", "PHILOSOPHY");
         firstOption(bad).put("profile_id", "HEGEL");
-        when(aiClient.chatJson(eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.CLASS_TOPIC), eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt()))
                 .thenReturn(result(bad))
                 .thenReturn(result(candidatesJson(3, "INTERMEDIATE", "PHILOSOPHY")));
         long draftId = createDraft();
@@ -164,7 +165,7 @@ class ClassTopicApiIntegrationTest {
                 .andExpect(jsonPath("$.data.suggestStatus").value("SUCCEEDED"))
                 .andExpect(jsonPath("$.data.candidates", hasSize(3)));
 
-        verify(aiClient).chatJson(eq(ClassTopicPrompts.SUGGEST_SYSTEM),
+        verify(aiClient).chatJson(eq(AiFeature.CLASS_TOPIC), eq(ClassTopicPrompts.SUGGEST_SYSTEM),
                 argThat(prompt -> prompt.contains("[고칠 점]") && prompt.contains("정확히 3개")
                         && prompt.contains("profile_id 는 [철학자 목록]의 id")),
                 anyInt());
@@ -176,7 +177,7 @@ class ClassTopicApiIntegrationTest {
     @Test
     @DisplayName("보정 후에도 위반 → FAILED, 기존 후보·횟수 유지, job REJECTED")
     void suggestRejectedKeepsPreviousCandidates() throws Exception {
-        when(aiClient.chatJson(eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.CLASS_TOPIC), eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt()))
                 .thenReturn(result(candidatesJson(3, "INTERMEDIATE", "PHILOSOPHY")))
                 .thenReturn(result(candidatesJson(3, "BEGINNER", "PHILOSOPHY")))
                 .thenReturn(result(candidatesJson(3, "BEGINNER", "PHILOSOPHY")));
@@ -218,7 +219,7 @@ class ClassTopicApiIntegrationTest {
     @Test
     @DisplayName("제공자 장애 → 3회까지 재시도 후 FAILED(job FAILED), 횟수 차감 없음")
     void suggestProviderFailure() throws Exception {
-        when(aiClient.chatJson(eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.CLASS_TOPIC), eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt()))
                 .thenThrow(new ResourceAccessException("timeout"));
         long draftId = createDraft();
 
@@ -226,7 +227,7 @@ class ClassTopicApiIntegrationTest {
                 .andExpect(jsonPath("$.data.suggestStatus").value("FAILED"))
                 .andExpect(jsonPath("$.data.failureReason").value("AI_UNAVAILABLE"))
                 .andExpect(jsonPath("$.data.remainingSuggestions").value(3));
-        verify(aiClient, times(3)).chatJson(eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt());
+        verify(aiClient, times(3)).chatJson(eq(AiFeature.CLASS_TOPIC), eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt());
         AiJob job = onlyJob(AiJobType.TOPIC_CANDIDATES);
         assertThat(job.getStatus()).isEqualTo(AiJobStatus.FAILED);
         assertThat(job.getAttempt()).isEqualTo(3);
@@ -235,7 +236,7 @@ class ClassTopicApiIntegrationTest {
     @Test
     @DisplayName("크레딧 소진 429(insufficient_quota)는 재시도 없이 바로 FAILED, 일시적 429 는 재시도해 성공")
     void suggestQuotaExhaustedFailsFast() throws Exception {
-        when(aiClient.chatJson(eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.CLASS_TOPIC), eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt()))
                 .thenThrow(tooManyRequests("insufficient_quota"));
         long draftId = createDraft();
 
@@ -243,14 +244,14 @@ class ClassTopicApiIntegrationTest {
                 .andExpect(jsonPath("$.data.suggestStatus").value("FAILED"))
                 .andExpect(jsonPath("$.data.failureReason").value("AI_UNAVAILABLE"))
                 .andExpect(jsonPath("$.data.remainingSuggestions").value(3));
-        verify(aiClient, times(1)).chatJson(eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt());
+        verify(aiClient, times(1)).chatJson(eq(AiFeature.CLASS_TOPIC), eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt());
         AiJob job = onlyJob(AiJobType.TOPIC_CANDIDATES);
         assertThat(job.getStatus()).isEqualTo(AiJobStatus.FAILED);
         assertThat(job.getErrorCode()).isEqualTo("INSUFFICIENT_QUOTA");
         assertThat(job.getAttempt()).isEqualTo(1);
 
         ageJobs();
-        when(aiClient.chatJson(eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.CLASS_TOPIC), eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt()))
                 .thenThrow(tooManyRequests("rate_limit_exceeded"))
                 .thenReturn(result(candidatesJson(3, "INTERMEDIATE", "PHILOSOPHY")));
         suggest(draftId, null).andExpect(jsonPath("$.data.suggestStatus").value("SUCCEEDED"));
@@ -265,7 +266,7 @@ class ClassTopicApiIntegrationTest {
     @Test
     @DisplayName("조건 변경 재추천은 새 배치로 세고 조건을 바꾼다. 분당 2회 초과 429, 성공 3배치 후 409")
     void suggestQuotaAndRateLimit() throws Exception {
-        when(aiClient.chatJson(eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.CLASS_TOPIC), eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt()))
                 .thenReturn(result(candidatesJson(3, "INTERMEDIATE", "PHILOSOPHY")))
                 .thenReturn(result(candidatesJson(3, "ADVANCED", "SOCIETY")))
                 .thenReturn(result(candidatesJson(3, "ADVANCED", "SOCIETY")));
@@ -312,7 +313,7 @@ class ClassTopicApiIntegrationTest {
 
         mockMvc.perform(get(BASE + "/" + draftId).header("Authorization", "Bearer " + ownerToken))
                 .andExpect(jsonPath("$.data.latestVersion.topicVersionId").value(versionId));
-        verify(aiClient, never()).chatJson(eq(ClassTopicPrompts.VALIDATE_SYSTEM), anyString(), anyInt());
+        verify(aiClient, never()).chatJson(eq(AiFeature.CLASS_TOPIC), eq(ClassTopicPrompts.VALIDATE_SYSTEM), anyString(), anyInt());
     }
 
     @Test
@@ -336,10 +337,10 @@ class ClassTopicApiIntegrationTest {
                 .andExpect(jsonPath("$.data.valid").value(true))
                 .andExpect(jsonPath("$.data.validatedTopicVersionId").value(baseId))
                 .andExpect(jsonPath("$.data.remainingValidations").value(3));
-        verify(aiClient, never()).chatJson(eq(ClassTopicPrompts.VALIDATE_SYSTEM), anyString(), anyInt());
+        verify(aiClient, never()).chatJson(eq(AiFeature.CLASS_TOPIC), eq(ClassTopicPrompts.VALIDATE_SYSTEM), anyString(), anyInt());
 
         // 3) AI 불통과: 새 버전 없음, 이유만 (A02)
-        when(aiClient.chatJson(eq(ClassTopicPrompts.VALIDATE_SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.CLASS_TOPIC), eq(ClassTopicPrompts.VALIDATE_SYSTEM), anyString(), anyInt()))
                 .thenReturn(result(Map.of("valid", false, "issues", List.of(Map.of(
                         "field", "options[0].label", "code", "OPTION_MISMATCH_QUESTION",
                         "message", "선택지가 바뀐 질문에 대한 답이 아니에요.")))))
@@ -397,7 +398,7 @@ class ClassTopicApiIntegrationTest {
     // ===== AI 응답 =====
 
     private void stubSuggest(Map<String, Object> json) {
-        when(aiClient.chatJson(eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt())).thenReturn(result(json));
+        when(aiClient.chatJson(eq(AiFeature.CLASS_TOPIC), eq(ClassTopicPrompts.SUGGEST_SYSTEM), anyString(), anyInt())).thenReturn(result(json));
     }
 
     private static ClassReportAiClient.AiChatResult result(Map<String, Object> json) {

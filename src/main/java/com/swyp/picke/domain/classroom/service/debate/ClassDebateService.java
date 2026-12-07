@@ -1,5 +1,6 @@
 package com.swyp.picke.domain.classroom.service.debate;
 
+import com.swyp.picke.global.infra.ai.AiFeature;
 import com.swyp.picke.domain.classroom.dto.request.ClassDebateReplyRequest;
 import com.swyp.picke.domain.classroom.dto.response.ClassDebateResponse;
 import com.swyp.picke.domain.classroom.service.report.AiProviderErrors;
@@ -46,7 +47,7 @@ public class ClassDebateService {
     public ClassDebateResponse start(Long userId, Long classId) {
         ClassDebateSessionService.PreparedTurn turn;
         try {
-            turn = sessionService.start(userId, classId, aiClient.getDebateModel(), now());
+            turn = sessionService.start(userId, classId, aiClient.modelOf(AiFeature.CLASS_DEBATE), now());
         } catch (DataIntegrityViolationException e) {
             // 두 기기에서 동시에 시작: 먼저 만든 세션을 그대로 돌려준다
             turn = null;
@@ -64,7 +65,7 @@ public class ClassDebateService {
         if (verdict.classification() != null) {
             try {
                 sessionService.recordClassification(context.sessionId(), request.roundIndex(), request.requestKey(),
-                        verdict.classification(), aiClient.getModel(), now());
+                        verdict.classification(), aiClient.modelOf(AiFeature.DEBATE_INPUT_CLASSIFY), now());
             } catch (Exception e) {
                 // 비용 기록 실패로 반박 접수를 막지 않는다
                 log.warn("[ClassDebate] classification usage not recorded sessionId={} : {}", context.sessionId(), e.toString());
@@ -74,7 +75,7 @@ public class ClassDebateService {
             throw new CustomException(verdict.rejection());
         }
         ClassDebateSessionService.PreparedTurn turn = sessionService.reply(userId, classId, request, verdict.classification(),
-                aiClient.getDebateModel(), now());
+                aiClient.modelOf(AiFeature.CLASS_DEBATE), now());
         if (turn != null) {
             generate(turn);
         }
@@ -82,7 +83,7 @@ public class ClassDebateService {
     }
 
     public ClassDebateResponse retry(Long userId, Long classId) {
-        generate(sessionService.retry(userId, classId, aiClient.getDebateModel(), now()));
+        generate(sessionService.retry(userId, classId, aiClient.modelOf(AiFeature.CLASS_DEBATE), now()));
         return sessionService.view(userId, classId, now());
     }
 
@@ -97,7 +98,7 @@ public class ClassDebateService {
         while (usage.calls() < MAX_PROVIDER_CALLS) {
             ClassReportAiClient.AiChatResult result;
             try {
-                result = aiClient.chatJson(aiClient.getDebateModel(), ClassDebatePrompts.SYSTEM, prompt, ClassDebatePrompts.MAX_OUTPUT_TOKENS);
+                result = aiClient.chatJson(AiFeature.CLASS_DEBATE, ClassDebatePrompts.SYSTEM, prompt, ClassDebatePrompts.MAX_OUTPUT_TOKENS);
                 usage.add(result);
             } catch (ReportValidationException e) {
                 // 잘린 출력·JSON 아님 (A13): 형식 위반으로 보고 보정 1회

@@ -5,6 +5,10 @@ import com.swyp.picke.domain.admin.dto.battle.response.AdminBattleThumbnailCandi
 import com.swyp.picke.domain.admin.dto.battle.response.AdminBattleThumbnailCandidatesResponse.Candidate;
 import com.swyp.picke.global.common.exception.CustomException;
 import com.swyp.picke.global.common.exception.ErrorCode;
+import com.swyp.picke.global.infra.ai.AiFeature;
+import com.swyp.picke.global.infra.ai.image.AiImageBlockedException;
+import com.swyp.picke.global.infra.ai.image.AiImageClient;
+import com.swyp.picke.global.infra.ai.image.AiImageInput;
 import com.swyp.picke.global.infra.s3.enums.FileCategory;
 import com.swyp.picke.global.infra.s3.service.S3PresignedUrlService;
 import com.swyp.picke.global.infra.s3.service.S3UploadService;
@@ -45,7 +49,7 @@ public class BattleThumbnailCandidateService {
 
     private final BattleThumbnailStyleSource styleSource;
     private final ThumbnailSceneWriter sceneWriter;
-    private final OpenAiImageClient imageClient;
+    private final AiImageClient imageClient;
     private final S3UploadService s3UploadService;
     private final S3PresignedUrlService s3PresignedUrlService;
 
@@ -92,10 +96,10 @@ public class BattleThumbnailCandidateService {
 
     private Candidate generateOne(String prompt, List<ReferenceImage> references, AtomicInteger blockedCount) {
         try {
-            byte[] image = imageClient.generate(prompt, references);
+            byte[] image = imageClient.generate(AiFeature.THUMBNAIL_IMAGE, prompt, toImageInputs(references));
             String key = upload(image);
             return new Candidate(key, s3PresignedUrlService.generatePresignedUrl(key));
-        } catch (ImageModerationBlockedException e) {
+        } catch (AiImageBlockedException e) {
             blockedCount.incrementAndGet();
             log.warn("[Thumbnail] 썸네일 후보 1장이 안전 필터에 막힘. prompt={}", prompt, e);
             return null;
@@ -114,6 +118,12 @@ public class BattleThumbnailCandidateService {
         } finally {
             Files.deleteIfExists(temp.toPath());
         }
+    }
+
+    private static List<AiImageInput> toImageInputs(List<ReferenceImage> references) {
+        return references.stream()
+                .map(reference -> new AiImageInput(reference.bytes(), reference.fileName(), reference.mediaType()))
+                .toList();
     }
 
     static String buildPrompt(String template, String palette, List<ReferenceImage> references, String scene) {

@@ -1,5 +1,6 @@
 package com.swyp.picke.domain.classroom.service.debate;
 
+import com.swyp.picke.global.infra.ai.AiFeature;
 import com.swyp.picke.domain.classroom.enums.ClassDebateInputType;
 import com.swyp.picke.domain.classroom.enums.ClassDebateResponseType;
 import com.swyp.picke.domain.classroom.service.report.ClassReportAiClient;
@@ -95,7 +96,7 @@ public class ClassDebateInputClassifier {
 
     /** 응답이 형식에 맞지 않으면 IllegalStateException */
     public Result classify(String reply, Context context) {
-        ClassReportAiClient.AiChatResult result = aiClient.chatJson(aiClient.getModel(), SYSTEM, user(reply, context), MAX_OUTPUT_TOKENS);
+        ClassReportAiClient.AiChatResult result = aiClient.chatJson(AiFeature.DEBATE_INPUT_CLASSIFY, SYSTEM, user(reply, context), MAX_OUTPUT_TOKENS);
         if (result == null || result.json() == null) {
             throw new IllegalStateException("empty classification");
         }

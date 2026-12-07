@@ -1,5 +1,6 @@
 package com.swyp.picke.domain.classroom.service.report;
 
+import com.swyp.picke.global.infra.ai.AiFeature;
 import com.swyp.picke.domain.classroom.entity.ClassReport;
 import com.swyp.picke.domain.classroom.entity.Classroom;
 import com.swyp.picke.domain.classroom.enums.ClassReportStatus;
@@ -76,12 +77,12 @@ public class ClassReportGenerationService {
         Map<String, Object> validated;
         try {
             if (prepared.type() == ClassReportType.MEMBER_FEEDBACK) {
-                result = aiClient.chatJson(aiClient.getMemberReportModel(), ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM,
+                result = aiClient.chatJson(AiFeature.MEMBER_REPORT, ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM,
                         ClassReportPrompts.memberFeedbackUser(prepared.memberInput()),
                         ClassReportPrompts.MEMBER_FEEDBACK_MAX_OUTPUT_TOKENS);
                 validated = validator.validateMemberFeedback(result.json(), prepared.memberInput());
             } else {
-                result = aiClient.chatJson(aiClient.getInsightModel(), ClassReportPrompts.CLASS_INSIGHT_SYSTEM,
+                result = aiClient.chatJson(AiFeature.CLASS_INSIGHT, ClassReportPrompts.CLASS_INSIGHT_SYSTEM,
                         ClassReportPrompts.classInsightUser(prepared.insightInput()),
                         ClassReportPrompts.CLASS_INSIGHT_MAX_OUTPUT_TOKENS);
                 validated = validator.validateClassInsight(result.json(), prepared.insightInput());

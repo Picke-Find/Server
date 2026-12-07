@@ -5,7 +5,7 @@ import com.swyp.picke.domain.battle.entity.BattleOption;
 import com.swyp.picke.domain.battle.repository.BattleRepository;
 import com.swyp.picke.domain.perspective.entity.Perspective;
 import com.swyp.picke.domain.perspective.repository.PerspectiveRepository;
-import com.swyp.picke.domain.perspective.service.GptPerspectiveGenerationService;
+import com.swyp.picke.domain.perspective.service.AiPerspectiveGenerationService;
 import com.swyp.picke.domain.user.entity.User;
 import com.swyp.picke.domain.user.enums.UserBattleStep;
 import com.swyp.picke.domain.user.enums.UserRole;
@@ -33,7 +33,7 @@ public class BattleAutoSeedService {
     private final BattleVoteRepository battleVoteRepository;
     private final UserBattleService userBattleService;
     private final PerspectiveRepository perspectiveRepository;
-    private final GptPerspectiveGenerationService gptPerspectiveGenerationService;
+    private final AiPerspectiveGenerationService aiPerspectiveGenerationService;
 
     @Transactional
     public void seed(Battle battle, List<BattleOption> options, int botCount) {
@@ -81,7 +81,7 @@ public class BattleAutoSeedService {
 
                 battleRepository.increaseParticipantCount(battle.getId());
 
-                String content = gptPerspectiveGenerationService.generate(battle, postOption);
+                String content = aiPerspectiveGenerationService.generate(battle, postOption);
 
                 Perspective perspective = Perspective.builder()
                         .battle(battle)

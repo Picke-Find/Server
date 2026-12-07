@@ -1,6 +1,6 @@
 package com.swyp.picke.domain.classroom.service.debate;
 
-import com.swyp.picke.domain.classroom.service.report.ClassModerationClient;
+import com.swyp.picke.global.infra.ai.moderation.AiModerationClient;
 import com.swyp.picke.global.common.exception.CustomException;
 import com.swyp.picke.global.common.exception.ErrorCode;
 import java.util.Set;
@@ -41,7 +41,7 @@ public class ClassDebateInputGuard {
 
     private static final ExecutorService EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
 
-    private final ClassModerationClient moderationClient;
+    private final AiModerationClient moderationClient;
     private final ClassDebateInputClassifier classifier;
 
     /**

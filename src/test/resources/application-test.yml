@@ -49,13 +49,11 @@ oauth:
     key-id: dummy
     private-key: dummy
 
-openai:
-  api-key: dummy
-  url: https://dummy.com
-  model: gpt-4o-mini
-  tts:
-    url: dummy
-    model: dummy
+ai:
+  providers:
+    openai:
+      base-url: https://dummy.com/v1
+      api-key: dummy
 
 fishaudio:
   api-key: dummy

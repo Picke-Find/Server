@@ -81,29 +81,58 @@ admob:
       ios: ${ADMOB_REWARD_UNIT_ID_IOS}
       android: ${ADMOB_REWARD_UNIT_ID_ANDROID}
 
-openai:
-  emotion:
-    model: ${OPENAI_EMOTION_MODEL:gpt-4o-mini}
-  api-key: ${OPENAI_API_KEY}
-  url: https://api.openai.com/v1/chat/completions
-  model: gpt-4o-mini
-  debate:
-    model: ${OPENAI_DEBATE_MODEL:gpt-5.4-mini}
-  insight:
-    model: ${OPENAI_INSIGHT_MODEL:gpt-5.4-mini}
-  member-report:
-    model: ${OPENAI_MEMBER_REPORT_MODEL:gpt-5.4-mini}
-  moderation:
-    url: https://api.openai.com/v1/moderations
-    model: omni-moderation-latest
-  tts:
-    url: https://api.openai.com/v1/audio/speech
-    model: gpt-4o-mini-tts
+# AI 제공자와 기능별 제공자·모델 (global/infra/ai). 기능 목록은 AiFeature.
+# 기능마다 AI_<기능>_PROVIDER / AI_<기능>_MODEL 환경변수로 바꾼다. 예) AI_CLASS_DEBATE_PROVIDER=gemini, AI_CLASS_DEBATE_MODEL=gemini-2.5-flash
+# 제공자는 OpenAI Chat Completions 호환 형식이면 주소·키만으로 쓸 수 있다. 검열·이미지 기능은 OpenAI 전용 API 다.
+ai:
+  providers:
+    openai:
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+      api-key: ${OPENAI_API_KEY}
+    gemini:
+      base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai}
+      api-key: ${GEMINI_API_KEY:}
+      max-tokens-param: max_tokens
+    openrouter:
+      base-url: ${OPENROUTER_BASE_URL:https://openrouter.ai/api/v1}
+      api-key: ${OPENROUTER_API_KEY:}
+      max-tokens-param: max_tokens
+  features:
+    perspective-generation:
+      provider: ${AI_PERSPECTIVE_GENERATION_PROVIDER:openai}
+      model: ${AI_PERSPECTIVE_GENERATION_MODEL:gpt-4o-mini}
+    perspective-moderation:
+      provider: ${AI_PERSPECTIVE_MODERATION_PROVIDER:openai}
+      model: ${AI_PERSPECTIVE_MODERATION_MODEL:gpt-4o-mini}
+    battle-script:
+      provider: ${AI_BATTLE_SCRIPT_PROVIDER:openai}
+      model: ${AI_BATTLE_SCRIPT_MODEL:${OPENAI_EMOTION_MODEL:gpt-4o-mini}}
+    thumbnail-scene:
+      provider: ${AI_THUMBNAIL_SCENE_PROVIDER:openai}
+      model: ${AI_THUMBNAIL_SCENE_MODEL:gpt-4o-mini}
+    thumbnail-image:
+      provider: ${AI_THUMBNAIL_IMAGE_PROVIDER:openai}
+      model: ${AI_THUMBNAIL_IMAGE_MODEL:${OPENAI_IMAGE_MODEL:gpt-image-2}}
+    class-topic:
+      provider: ${AI_CLASS_TOPIC_PROVIDER:openai}
+      model: ${AI_CLASS_TOPIC_MODEL:gpt-4o-mini}
+    debate-input-classify:
+      provider: ${AI_DEBATE_INPUT_CLASSIFY_PROVIDER:openai}
+      model: ${AI_DEBATE_INPUT_CLASSIFY_MODEL:gpt-4o-mini}
+    class-debate:
+      provider: ${AI_CLASS_DEBATE_PROVIDER:openai}
+      model: ${AI_CLASS_DEBATE_MODEL:${OPENAI_DEBATE_MODEL:gpt-5.4-mini}}
+    class-insight:
+      provider: ${AI_CLASS_INSIGHT_PROVIDER:openai}
+      model: ${AI_CLASS_INSIGHT_MODEL:${OPENAI_INSIGHT_MODEL:gpt-5.4-mini}}
+    member-report:
+      provider: ${AI_MEMBER_REPORT_PROVIDER:openai}
+      model: ${AI_MEMBER_REPORT_MODEL:${OPENAI_MEMBER_REPORT_MODEL:gpt-5.4-mini}}
+    content-moderation:
+      provider: ${AI_CONTENT_MODERATION_PROVIDER:openai}
+      model: ${AI_CONTENT_MODERATION_MODEL:omni-moderation-latest}
   image:
-    generations-url: https://api.openai.com/v1/images/generations
-    edits-url: https://api.openai.com/v1/images/edits
-    model: ${OPENAI_IMAGE_MODEL:gpt-image-2}
-    quality: ${OPENAI_IMAGE_QUALITY:medium}
+    quality: ${AI_IMAGE_QUALITY:${OPENAI_IMAGE_QUALITY:medium}}
     size: 1024x1024
 
 fishaudio:

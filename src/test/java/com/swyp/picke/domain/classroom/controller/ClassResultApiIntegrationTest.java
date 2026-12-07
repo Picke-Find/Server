@@ -1,5 +1,6 @@
 package com.swyp.picke.domain.classroom.controller;
 
+import com.swyp.picke.global.infra.ai.AiFeature;
 import com.swyp.picke.domain.scenario.repository.ScenarioRepository;
 import com.swyp.picke.domain.scenario.enums.ScenarioStatus;
 import com.swyp.picke.domain.scenario.enums.CreatorType;
@@ -160,9 +161,9 @@ class ClassResultApiIntegrationTest {
         battle = newBattle();
         optionA = newOption(battle, 1);
         optionB = newOption(battle, 2);
-        when(aiClient.getModel()).thenReturn("test-model");
-        when(aiClient.getInsightModel()).thenReturn("test-insight-model");
-        when(aiClient.getMemberReportModel()).thenReturn("test-member-model");
+        when(aiClient.modelOf(AiFeature.CLASS_TOPIC)).thenReturn("test-model");
+        when(aiClient.modelOf(AiFeature.CLASS_INSIGHT)).thenReturn("test-insight-model");
+        when(aiClient.modelOf(AiFeature.MEMBER_REPORT)).thenReturn("test-member-model");
         stubMemberFeedback();
         stubInsightSuccess();
     }
@@ -250,7 +251,7 @@ class ClassResultApiIntegrationTest {
         // 마감 전에는 스케줄러가 돌아도 아무것도 만들지 않는다
         assertThat(generationService.runOnce(LocalDateTime.now())).isZero();
         assertThat(classReportRepository.count()).isZero();
-        verify(aiClient, never()).chatJson(anyString(), anyString(), anyInt());
+        verify(aiClient, never()).chatJson(any(), anyString(), anyString(), anyInt());
         verify(aiClient, never()).chatJson(any(), anyString(), anyString(), anyInt());
     }
 
@@ -334,8 +335,8 @@ class ClassResultApiIntegrationTest {
                 .andExpect(jsonPath("$.data.highlights", hasSize(1)));
 
         // 비용 기록: 개인 1건만 (인사이트는 템플릿이라 호출 없음), 재실행해도 다시 만들지 않는다
-        verify(aiClient, times(1)).chatJson(eq("test-member-model"), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt());
-        verify(aiClient, never()).chatJson(any(), eq(ClassReportPrompts.CLASS_INSIGHT_SYSTEM), anyString(), anyInt());
+        verify(aiClient, times(1)).chatJson(eq(AiFeature.MEMBER_REPORT), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt());
+        verify(aiClient, never()).chatJson(eq(AiFeature.CLASS_INSIGHT), eq(ClassReportPrompts.CLASS_INSIGHT_SYSTEM), anyString(), anyInt());
         List<AiJob> jobs = aiJobRepository.findAll();
         assertThat(jobs).hasSize(1);
         assertThat(jobs.get(0).getModel()).isEqualTo("test-member-model"); // 개인 리포트도 별도 모델 (#713)
@@ -370,7 +371,7 @@ class ClassResultApiIntegrationTest {
                 .andExpect(jsonPath("$.data.feedback.strength.title").value("끝까지 참여했어요"))
                 .andExpect(jsonPath("$.data.feedback.nextFocus.title").value("이유를 한 줄 남겨 보기"))
                 .andExpect(jsonPath("$.data.feedback.evidence", hasSize(0)));
-        verify(aiClient, never()).chatJson(anyString(), anyString(), anyInt());
+        verify(aiClient, never()).chatJson(any(), anyString(), anyString(), anyInt());
         verify(aiClient, never()).chatJson(any(), anyString(), anyString(), anyInt());
         assertThat(aiJobRepository.count()).isZero();
     }
@@ -399,7 +400,7 @@ class ClassResultApiIntegrationTest {
                 .perspective(first).user(first.getUser()).classroom(classroom).content("보충하자면 표본은 30명이었어요.").build());
 
         // 인사이트 호출은 두 번 연속 실패 → 자동 재시도 소진 → FAILED
-        when(aiClient.chatJson(any(), eq(ClassReportPrompts.CLASS_INSIGHT_SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.CLASS_INSIGHT), eq(ClassReportPrompts.CLASS_INSIGHT_SYSTEM), anyString(), anyInt()))
                 .thenThrow(new RuntimeException("provider down"));
         closeClass(cls.classId);
         LocalDateTime now = LocalDateTime.now();
@@ -535,7 +536,7 @@ class ClassResultApiIntegrationTest {
         generationService.runOnce(LocalDateTime.now());
 
         Long shortOpinionId = posts.get(3).getId();
-        verify(aiClient).chatJson(any(), eq(ClassReportPrompts.CLASS_INSIGHT_SYSTEM), argThat(prompt ->
+        verify(aiClient).chatJson(eq(AiFeature.CLASS_INSIGHT), eq(ClassReportPrompts.CLASS_INSIGHT_SYSTEM), argThat(prompt ->
                 prompt.contains("source_id=p:" + posts.get(0).getId())
                         && prompt.contains("source_id=p:" + posts.get(1).getId())
                         && prompt.contains("source_id=p:" + posts.get(2).getId())
@@ -582,7 +583,7 @@ class ClassResultApiIntegrationTest {
         generationService.runOnce(LocalDateTime.now());
 
         assertThat(summaryOf(cls.classId).getStatus()).isEqualTo(ClassReportStatus.SUCCEEDED);
-        verify(aiClient).chatJson(any(), eq(ClassReportPrompts.CLASS_INSIGHT_SYSTEM), anyString(), anyInt());
+        verify(aiClient).chatJson(eq(AiFeature.CLASS_INSIGHT), eq(ClassReportPrompts.CLASS_INSIGHT_SYSTEM), anyString(), anyInt());
     }
 
     @Test
@@ -623,7 +624,7 @@ class ClassResultApiIntegrationTest {
                 .andExpect(jsonPath("$.data.highlights", hasSize(2)))
                 .andExpect(jsonPath("$.data.bestComment").isNotEmpty())
                 .andExpect(jsonPath("$.data.mostDebatedComment").isNotEmpty());
-        verify(aiClient, never()).chatJson(any(), eq(ClassReportPrompts.CLASS_INSIGHT_SYSTEM), anyString(), anyInt());
+        verify(aiClient, never()).chatJson(eq(AiFeature.CLASS_INSIGHT), eq(ClassReportPrompts.CLASS_INSIGHT_SYSTEM), anyString(), anyInt());
 
         // #661 예전 문구로 저장된 LIMITED 인사이트도 현재 문구로 내려간다
         ClassReport summary = summaryOf(cls.classId);
@@ -646,7 +647,7 @@ class ClassResultApiIntegrationTest {
         completeParticipation(token, cls, optionA, optionB, "효과가 입증되지 않아 반대합니다. 표본이 너무 작아요.");
 
         java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
-        when(aiClient.chatJson(eq("test-member-model"), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt())).thenAnswer(inv -> {
+        when(aiClient.chatJson(eq(AiFeature.MEMBER_REPORT), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt())).thenAnswer(inv -> {
             ClassReportAiClient.AiChatResult good = memberFeedbackAnswer(inv.getArgument(2));
             Map<String, Object> json = new HashMap<>(good.json());
             json.put("strength", Map.of("title", "주장과 이유의 연결", "body", "표본 크기를 짚으며 근거의 한계를 확인했어요."));
@@ -679,7 +680,7 @@ class ClassResultApiIntegrationTest {
         completeParticipation(token, cls, optionA, optionB, "효과가 입증되지 않아 반대합니다. 표본이 너무 작아요.");
 
         // 1차: headline 누락 → 거절, 2차: 정상
-        when(aiClient.chatJson(eq("test-member-model"), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.MEMBER_REPORT), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt()))
                 .thenReturn(new ClassReportAiClient.AiChatResult(Map.of(
                         "judgment_basis", "j", "next_question", "q",
                         "evidence_refs", List.of(Map.of("field", "judgment_basis", "source_id", "p:999999", "quote", "없는 문장"))
@@ -714,7 +715,7 @@ class ClassResultApiIntegrationTest {
         String token = tokenOf(student);
         join(token, cls.inviteCode, "학생A");
         completeParticipation(token, cls, optionA, optionB, "효과가 입증되지 않아 반대합니다. 표본이 너무 작아요.");
-        when(aiClient.chatJson(eq("test-member-model"), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.MEMBER_REPORT), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt()))
                 .thenThrow(new RuntimeException("provider down"));
 
         closeClass(cls.classId);
@@ -734,7 +735,7 @@ class ClassResultApiIntegrationTest {
 
         // thenThrow 로 막아 둔 메서드라 when(...) 대신 doAnswer 로 바꾼다
         org.mockito.Mockito.doAnswer(inv -> memberFeedbackAnswer(inv.getArgument(2)))
-                .when(aiClient).chatJson(eq("test-member-model"), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt());
+                .when(aiClient).chatJson(eq(AiFeature.MEMBER_REPORT), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt());
         mockMvc.perform(post(result(cls) + "/my-report/retry").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.state").value("PENDING"))
@@ -773,7 +774,7 @@ class ClassResultApiIntegrationTest {
                 .speaker(ClassDebateSpeaker.USER).content("오늘 점심은 김치찌개를 먹고 싶어요.").validForAnalysis(false).build());
 
         String debateId = "d:" + valid.getId();
-        when(aiClient.chatJson(eq("test-member-model"), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.MEMBER_REPORT), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt()))
                 .thenReturn(new ClassReportAiClient.AiChatResult(Map.of(
                         "headline", "반복 확인을 중시하는 판단", "judgment_basis", "우연을 배제하려고 반복 확인을 기준으로 삼았어요.",
                         "next_question", "반복 실험이 어려울 때는 무엇으로 확인할 수 있을까요?",
@@ -783,7 +784,7 @@ class ClassResultApiIntegrationTest {
         closeClass(cls.classId);
         generationService.runOnce(LocalDateTime.now());
 
-        verify(aiClient).chatJson(eq("test-member-model"), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), argThat(prompt -> prompt.contains("source_id=" + debateId)
+        verify(aiClient).chatJson(eq(AiFeature.MEMBER_REPORT), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), argThat(prompt -> prompt.contains("source_id=" + debateId)
                 && prompt.contains("종류=토론 반박")
                 && prompt.contains("(직전 AI 철학자 주장, 맥락 전용·인용 금지: \"표본이 작아도 효과가 보이면 충분하지 않을까요?\")")
                 && !prompt.contains("d:" + offTopic.getId())
@@ -816,7 +817,7 @@ class ClassResultApiIntegrationTest {
         closeClass(cls.classId);
         generationService.runOnce(LocalDateTime.now());
 
-        verify(aiClient).chatJson(eq("test-member-model"), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM),
+        verify(aiClient).chatJson(eq(AiFeature.MEMBER_REPORT), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM),
                 argThat(prompt -> prompt.contains("(시간순, 총 2건)") && prompt.split("표본 크기가 중요해요", -1).length == 2), anyInt());
     }
 
@@ -828,7 +829,7 @@ class ClassResultApiIntegrationTest {
         String token = tokenOf(student);
         join(token, cls.inviteCode, "학생A");
         completeParticipation(token, cls, optionA, optionB, "그냥 그렇게 생각해요 잘 모르겠어요");
-        when(aiClient.chatJson(eq("test-member-model"), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.MEMBER_REPORT), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt()))
                 .thenReturn(new ClassReportAiClient.AiChatResult(Map.of("analysis_status", "INSUFFICIENT"), "{}", 10, 5));
 
         closeClass(cls.classId);
@@ -838,7 +839,7 @@ class ClassResultApiIntegrationTest {
                 .filter(r -> r.getType() == ClassReportType.MEMBER_FEEDBACK).findFirst().orElseThrow();
         assertThat(report.getStatus()).isEqualTo(ClassReportStatus.LIMITED);
         assertThat(jobOf(report).getStatus()).isEqualTo(AiJobStatus.SUCCEEDED);
-        verify(aiClient, times(1)).chatJson(eq("test-member-model"), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt());
+        verify(aiClient, times(1)).chatJson(eq(AiFeature.MEMBER_REPORT), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt());
         mockMvc.perform(get(result(cls) + "/my-report").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.state").value("LIMITED"))
@@ -855,7 +856,7 @@ class ClassResultApiIntegrationTest {
         completeParticipation(token, cls, optionA, optionB, "씨발 그냥 그렇게 생각해요 잘 모르겠어요");
 
         // 인용할 수 있는 원문이 없음(비속어로 시작) + 두 번 모두 원문이 아닌 입장 문구를 인용 → 근거 누락
-        when(aiClient.chatJson(eq("test-member-model"), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.MEMBER_REPORT), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt()))
                 .thenAnswer(inv -> {
                     String prompt = inv.getArgument(2);
                     String sourceId = prompt.substring(prompt.indexOf("source_id=") + "source_id=".length()).split(" ")[0];
@@ -981,7 +982,7 @@ class ClassResultApiIntegrationTest {
                 .andExpect(jsonPath("$.data.stats.midVoteCheckpoints[0].options[1].voteCount").value(2));
 
         // AI 개인 피드백 입력에 중간 선택이 실린다
-        verify(aiClient).chatJson(eq("test-member-model"), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM),
+        verify(aiClient).chatJson(eq(AiFeature.MEMBER_REPORT), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM),
                 argThat(prompt -> prompt.contains("중간투표(콘텐츠 중 선택, 지점 " + checkpoint.getId() + "): 무죄")), anyInt());
         mockMvc.perform(get(result(cls) + "/my-report").header("Authorization", "Bearer " + writerToken))
                 .andExpect(status().isOk())
@@ -1022,7 +1023,7 @@ class ClassResultApiIntegrationTest {
 
         assertThat(classReportRepository.findAll()).extracting(ClassReport::getStatus)
                 .containsOnly(ClassReportStatus.CANCELED);
-        verify(aiClient, never()).chatJson(anyString(), anyString(), anyInt());
+        verify(aiClient, never()).chatJson(any(), anyString(), anyString(), anyInt());
         verify(aiClient, never()).chatJson(any(), anyString(), anyString(), anyInt());
         assertThat(aiJobRepository.count()).isZero();
         // 다시 돌려도 살아나지 않는다
@@ -1051,7 +1052,7 @@ class ClassResultApiIntegrationTest {
                 .containsExactlyInAnyOrder(
                         tuple(ClassReportType.MEMBER_FEEDBACK, ClassReportStatus.CANCELED),
                         tuple(ClassReportType.CLASS_SUMMARY, ClassReportStatus.LIMITED));
-        verify(aiClient, never()).chatJson(eq("test-member-model"), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt());
+        verify(aiClient, never()).chatJson(eq(AiFeature.MEMBER_REPORT), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt());
     }
 
     @Test
@@ -1062,7 +1063,7 @@ class ClassResultApiIntegrationTest {
         String writerToken = tokenOf(writer);
         join(writerToken, cls.inviteCode, "학생A");
         completeParticipation(writerToken, cls, optionA, optionB, "효과가 입증되지 않아 반대합니다. 표본이 너무 작아요.");
-        when(aiClient.chatJson(eq("test-member-model"), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.MEMBER_REPORT), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt()))
                 .thenAnswer(inv -> {
                     Classroom classroom = classroomRepository.findById(cls.classId).orElseThrow();
                     classroom.delete(LocalDateTime.now());
@@ -1081,7 +1082,7 @@ class ClassResultApiIntegrationTest {
     }
 
     private void stubMemberFeedback() {
-        when(aiClient.chatJson(eq("test-member-model"), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.MEMBER_REPORT), eq(ClassReportPrompts.MEMBER_FEEDBACK_SYSTEM), anyString(), anyInt()))
                 .thenAnswer(inv -> memberFeedbackAnswer(inv.getArgument(2)));
     }
 
@@ -1109,7 +1110,7 @@ class ClassResultApiIntegrationTest {
 
     /** 프롬프트에 실린 공개 글 중 앞의 2건을 근거로, 1건을 하이라이트로 돌려주는 정상 응답 */
     private void stubInsightSuccess() {
-        when(aiClient.chatJson(any(), eq(ClassReportPrompts.CLASS_INSIGHT_SYSTEM), anyString(), anyInt()))
+        when(aiClient.chatJson(eq(AiFeature.CLASS_INSIGHT), eq(ClassReportPrompts.CLASS_INSIGHT_SYSTEM), anyString(), anyInt()))
                 .thenAnswer(inv -> {
                     Matcher m = ANY_SOURCE.matcher(inv.getArgument(2));
                     List<String> ids = new ArrayList<>();
