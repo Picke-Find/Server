@@ -91,5 +91,37 @@ dependencies {
 }
 
 tasks.named('test') {
-    useJUnitPlatform()
+    useJUnitPlatform {
+        // 실제 AI 를 부르는 품질 평가는 평소 테스트에서 돌리지 않는다
+        excludeTags 'eval'
+    }
+}
+
+// AI 철학자 토론 품질 평가 (실제 AI 호출·과금). 결과는 build/eval/debate 아래에 남는다.
+// 예) ./gradlew evalDebate  /  EVAL_MODEL=gpt-4o-mini EVAL_REPEAT=3 ./gradlew evalDebate
+// API 키는 환경변수에서 읽고, 없으면 로컬 .env.dev 의 *_API_KEY 를 쓴다.
+tasks.register('evalDebate', Test) {
+    description = 'AI 철학자 토론 품질 평가'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'eval'
+    }
+    filter {
+        includeTestsMatching 'com.swyp.picke.eval.debate.DebateEvalRunner'
+    }
+    outputs.upToDateWhen { false }
+    testLogging {
+        showStandardStreams = true
+    }
+    def envFile = file('.env.dev')
+    if (envFile.exists()) {
+        envFile.readLines().each { line ->
+            def m = line =~ /^\s*([A-Z_]+_API_KEY)\s*=\s*(.+)\s*$/
+            if (m.matches() && !System.getenv(m.group(1))) {
+                environment m.group(1), m.group(2).replaceAll(/^["']|["']$/, '')
+            }
+        }
+    }
 }
