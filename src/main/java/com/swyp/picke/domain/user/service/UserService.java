@@ -5,6 +5,7 @@ import com.swyp.picke.domain.user.dto.request.UpdateUserProfileRequest;
 import com.swyp.picke.domain.user.dto.response.MyProfileResponse;
 import com.swyp.picke.domain.user.dto.response.UserSummary;
 import com.swyp.picke.domain.user.enums.PhilosopherType;
+import com.swyp.picke.domain.user.enums.UserStatus;
 import com.swyp.picke.domain.user.entity.User;
 import com.swyp.picke.domain.user.entity.UserProfile;
 import com.swyp.picke.domain.user.entity.UserSettings;
@@ -90,11 +91,24 @@ public class UserService {
     }
 
 
+    /**
+     * 탈퇴 회원이 작성자로 나올 때 보여 줄 이름 (#794). 기획 확정 전 임시 이름이다.
+     * 일반 배틀 관점·댓글은 탈퇴 후에도 남기고, 작성자는 닉네임·userTag 를 감춰 이 이름으로 보여 준다.
+     */
+    public static final String WITHDRAWN_NICKNAME = "이름 없는 사색가";
+
     public UserSummary findSummaryById(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
-        UserProfile profile = findUserProfile(user.getId());
+        return toSummary(user, findUserProfile(user.getId()));
+    }
+
+    /** 탈퇴 회원은 닉네임·userTag 를 감춘다. 캐릭터는 가입 때 무작위로 받은 것이라 그대로 둔다 (앱 이미지 표시 유지) */
+    private static UserSummary toSummary(User user, UserProfile profile) {
         String characterType = profile.getCharacterType() != null ? profile.getCharacterType().name() : null;
+        if (user.getStatus() == UserStatus.DELETED) {
+            return new UserSummary("", WITHDRAWN_NICKNAME, characterType);
+        }
         return new UserSummary(user.getUserTag(), profile.getNickname(), characterType);
     }
 
@@ -119,8 +133,7 @@ public class UserService {
             if (user == null || profile == null) {
                 throw new CustomException(ErrorCode.USER_NOT_FOUND);
             }
-            String characterType = profile.getCharacterType() != null ? profile.getCharacterType().name() : null;
-            summaries.put(id, new UserSummary(user.getUserTag(), profile.getNickname(), characterType));
+            summaries.put(id, toSummary(user, profile));
         }
         return summaries;
     }
