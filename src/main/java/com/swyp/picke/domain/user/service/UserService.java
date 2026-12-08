@@ -92,10 +92,10 @@ public class UserService {
 
 
     /**
-     * 탈퇴 회원이 작성자로 나올 때 보여 줄 이름 (#794). 기획 확정 전 임시 이름이다.
+     * 탈퇴 회원이 작성자로 나올 때 보여 줄 이름 (#794, 기획 확정).
      * 일반 배틀 관점·댓글은 탈퇴 후에도 남기고, 작성자는 닉네임·userTag 를 감춰 이 이름으로 보여 준다.
      */
-    public static final String WITHDRAWN_NICKNAME = "이름 없는 사색가";
+    public static final String WITHDRAWN_NICKNAME = "떠난 사유자";
 
     public UserSummary findSummaryById(Long userId) {
         User user = userRepository.findById(userId)
