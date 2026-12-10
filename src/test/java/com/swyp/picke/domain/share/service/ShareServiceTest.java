@@ -24,6 +24,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -89,6 +90,22 @@ class ShareServiceTest {
         RecapResponse response = shareService.getSharedRecap("share-key");
 
         assertThat(response).isSameAs(recap);
+    }
+
+    @Test
+    @DisplayName("탈퇴 회원의 리캡 공유 링크는 열지 않는다")
+    void getSharedRecap_throws_when_owner_withdrawn() {
+        User user = createUser(3L, "gone");
+        UserProfile profile = createProfile(user, "gone-nick");
+        profile.updateRecapShareKey("old-key");
+        user.delete();
+
+        when(userProfileRepository.findByRecapShareKey("old-key")).thenReturn(Optional.of(profile));
+
+        assertThatThrownBy(() -> shareService.getSharedRecap("old-key"))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.RECAP_NOT_FOUND);
+        verifyNoInteractions(mypageService);
     }
 
     private User createUser(Long id, String userTag) {

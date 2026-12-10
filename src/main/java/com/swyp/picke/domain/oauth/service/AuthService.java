@@ -28,6 +28,7 @@ import com.swyp.picke.domain.user.entity.UserTendencyScore;
 import com.swyp.picke.domain.user.entity.UserWithdrawal;
 import com.swyp.picke.domain.user.repository.UserDailyActivityRepository;
 import com.swyp.picke.domain.user.repository.UserProfileRepository;
+import com.swyp.picke.domain.user.service.UserService;
 import com.swyp.picke.domain.user.repository.UserRepository;
 import com.swyp.picke.domain.user.repository.UserSettingsRepository;
 import com.swyp.picke.domain.user.repository.UserTendencyScoreRepository;
@@ -299,7 +300,9 @@ public class AuthService {
             socialAccountRepository.delete(socialAccount);
         });
 
-        user.delete();
+        // 닉네임·회원 태그·리캡 공유 키를 지운다. 남기는 글의 작성자는 탈퇴 표시 이름으로 보인다 (#796)
+        userProfileRepository.findByUserId(userId).ifPresent(profile -> profile.withdraw(UserService.WITHDRAWN_NICKNAME));
+        user.withdraw(UserService.WITHDRAWN_NICKNAME);
     }
 
     // 7. 애플 분기 조건 스위치 매핑 구조 보완 및 파라미터 규격 최적화

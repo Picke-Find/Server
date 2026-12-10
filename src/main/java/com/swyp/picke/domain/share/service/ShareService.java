@@ -4,6 +4,7 @@ import com.swyp.picke.domain.share.dto.response.RecapShareKeyResponse;
 import com.swyp.picke.domain.user.dto.response.RecapResponse;
 import com.swyp.picke.domain.user.entity.User;
 import com.swyp.picke.domain.user.entity.UserProfile;
+import com.swyp.picke.domain.user.enums.UserStatus;
 import com.swyp.picke.domain.user.repository.UserProfileRepository;
 import com.swyp.picke.domain.user.service.MypageService;
 import com.swyp.picke.domain.user.service.UserService;
@@ -40,6 +41,10 @@ public class ShareService {
     public RecapResponse getSharedRecap(String shareKey) {
         UserProfile profile = userProfileRepository.findByRecapShareKey(shareKey)
                 .orElseThrow(() -> new CustomException(ErrorCode.RECAP_NOT_FOUND));
+        // 탈퇴 회원의 공유 링크는 열지 않는다. 탈퇴 때 키를 지우지만 이전 데이터가 남아 있을 수 있다 (#796)
+        if (profile.getUser().getStatus() == UserStatus.DELETED) {
+            throw new CustomException(ErrorCode.RECAP_NOT_FOUND);
+        }
 
         RecapResponse recap = mypageService.findRecapByUserId(profile.getUser().getId());
         if (recap == null) {

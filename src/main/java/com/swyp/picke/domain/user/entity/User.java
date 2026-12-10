@@ -59,6 +59,19 @@ public class User extends BaseEntity {
         this.deletedAt = LocalDateTime.now();
     }
 
+    /** 탈퇴로 바꾼 회원 태그의 접두어. 뒤에 회원 ID 를 붙여 유일성을 지킨다 (user_tag 30자 이내) */
+    public static final String WITHDRAWN_TAG_PREFIX = "deleted_";
+
+    /**
+     * 회원 탈퇴. 상태를 바꾸고 다른 사람이 알아볼 수 있는 닉네임·회원 태그를 지운다 (#796, 이용약관 9조·처리방침 10조).
+     * 남겨 두는 글은 이 행에 연결되므로 닉네임은 탈퇴 표시 이름으로 바꾼다.
+     */
+    public void withdraw(String withdrawnNickname) {
+        delete();
+        this.nickname = withdrawnNickname;
+        this.userTag = WITHDRAWN_TAG_PREFIX + getId();
+    }
+
     /**
      * 테스트나 메모리 상 도메인 계산에서만 사용하는 보조 메서드.
      * 실제 영속 잔액 반영은 CreditService 가 원자 UPDATE 쿼리로 처리한다.
