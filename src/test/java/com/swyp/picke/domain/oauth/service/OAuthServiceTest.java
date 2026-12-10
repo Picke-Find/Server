@@ -13,6 +13,7 @@ import com.swyp.picke.domain.oauth.dto.WithdrawRequest;
 import com.swyp.picke.domain.oauth.entity.UserLocalAccount;
 import com.swyp.picke.domain.oauth.entity.UserSocialAccount;
 import com.swyp.picke.global.common.exception.CustomException;
+import com.swyp.picke.global.common.exception.ErrorCode;
 import com.swyp.picke.domain.oauth.jwt.JwtProvider;
 import com.swyp.picke.domain.oauth.repository.AuthRefreshTokenRepository;
 import com.swyp.picke.domain.oauth.repository.UserLocalAccountRepository;
@@ -262,6 +263,31 @@ class OAuthServiceTest {
                 .isInstanceOf(CustomException.class);
 
         verify(jwtProvider, never()).createAccessToken(any(), anyString());
+    }
+
+    @Test
+    void loginLocal_탈퇴한_계정이면_인증오류를_던진다() {
+        User user = User.builder()
+                .userTag("deleted_9")
+                .role(UserRole.USER)
+                .status(UserStatus.DELETED)
+                .build();
+
+        UserLocalAccount localAccount = UserLocalAccount.builder()
+                .user(user)
+                .username("qa-withdrawn")
+                .passwordHash("hashed-pw")
+                .build();
+
+        when(localAccountRepository.findByUsername("qa-withdrawn")).thenReturn(Optional.of(localAccount));
+        when(passwordEncoder.matches("plain-pw", "hashed-pw")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.loginLocal(new LocalLoginRequest("qa-withdrawn", "plain-pw")))
+                .isInstanceOf(CustomException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.AUTH_INVALID_CREDENTIALS);
+
+        verify(jwtProvider, never()).createAccessToken(any(), anyString());
+        verify(refreshTokenRepository, never()).save(any());
     }
 
     @Test
