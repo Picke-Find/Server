@@ -19,6 +19,8 @@ import com.swyp.picke.domain.oauth.repository.UserLocalAccountRepository;
 import com.swyp.picke.domain.oauth.repository.UserSocialAccountRepository;
 import com.swyp.picke.domain.user.enums.CharacterType;
 import com.swyp.picke.domain.user.entity.User;
+import com.swyp.picke.domain.user.service.UserService;
+import org.springframework.test.util.ReflectionTestUtils;
 import com.swyp.picke.domain.user.entity.UserProfile;
 import com.swyp.picke.domain.user.entity.UserWithdrawal;
 import com.swyp.picke.domain.user.enums.UserRole;
@@ -347,6 +349,34 @@ class OAuthServiceTest {
         verify(userClassWithdrawalService).apply(eq(user), any());
         assertThat(user.getStatus()).isEqualTo(UserStatus.DELETED);
         assertThat(user.getDeletedAt()).isNotNull();
+    }
+
+    @Test
+    void withdraw_닉네임과_회원태그와_리캡공유키를_지운다() {
+        User user = User.builder()
+                .userTag("pique-test")
+                .nickname("원래닉네임")
+                .role(UserRole.USER)
+                .status(UserStatus.ACTIVE)
+                .build();
+        ReflectionTestUtils.setField(user, "id", 7L);
+        UserProfile profile = UserProfile.builder()
+                .user(user)
+                .nickname("원래닉네임")
+                .characterType(CharacterType.OWL)
+                .recapShareKey("share-key")
+                .build();
+
+        when(userRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(user));
+        when(userWithdrawalRepository.existsByUser_Id(7L)).thenReturn(false);
+        when(userProfileRepository.findByUserId(7L)).thenReturn(Optional.of(profile));
+
+        authService.withdraw(7L, new WithdrawRequest(WithdrawalReason.NO_TIME));
+
+        assertThat(user.getNickname()).isEqualTo(UserService.WITHDRAWN_NICKNAME);
+        assertThat(user.getUserTag()).isEqualTo("deleted_7");
+        assertThat(profile.getNickname()).isEqualTo(UserService.WITHDRAWN_NICKNAME);
+        assertThat(profile.getRecapShareKey()).isNull();
     }
 
     @Test
