@@ -33,9 +33,10 @@ public interface PerspectiveRepository extends JpaRepository<Perspective, Long> 
     Set<Long> findUserIdsByClassroomIdAndStatus(@Param("classroomId") Long classroomId,
                                                 @Param("status") PerspectiveStatus status);
 
+    /** 탈퇴 시 클래스 의견만 숨긴다. 일반 배틀 의견은 작성자를 익명으로 보여 주며 남긴다 (#794) */
     @Modifying(flushAutomatically = true)
-    @Query("update Perspective p set p.status = :hidden where p.user.id = :userId and p.status <> :hidden")
-    int hideAllByUserId(@Param("userId") Long userId, @Param("hidden") PerspectiveStatus hidden);
+    @Query("update Perspective p set p.status = :hidden where p.user.id = :userId and p.classroom is not null and p.status <> :hidden")
+    int hideClassPostsByUserId(@Param("userId") Long userId, @Param("hidden") PerspectiveStatus hidden);
 
     // 마이페이지: 일반 배틀 의견만
     List<Perspective> findByUserIdAndClassroomIsNullOrderByCreatedAtDesc(Long userId, Pageable pageable);

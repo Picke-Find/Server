@@ -28,6 +28,7 @@ import com.swyp.picke.domain.user.entity.UserTendencyScore;
 import com.swyp.picke.domain.user.entity.UserWithdrawal;
 import com.swyp.picke.domain.user.repository.UserDailyActivityRepository;
 import com.swyp.picke.domain.user.repository.UserProfileRepository;
+import com.swyp.picke.domain.user.service.UserService;
 import com.swyp.picke.domain.user.repository.UserRepository;
 import com.swyp.picke.domain.user.repository.UserSettingsRepository;
 import com.swyp.picke.domain.user.repository.UserTendencyScoreRepository;
@@ -169,6 +170,10 @@ public class AuthService {
         if (!passwordEncoder.matches(request.getPassword(), localAccount.getPasswordHash())) {
             throw new CustomException(ErrorCode.AUTH_INVALID_CREDENTIALS);
         }
+        // 탈퇴한 계정은 로그인하지 않는다. 계정이 있었는지 드러내지 않도록 같은 인증 오류를 쓴다 (#798)
+        if (localAccount.getUser().getStatus() == UserStatus.DELETED) {
+            throw new CustomException(ErrorCode.AUTH_INVALID_CREDENTIALS);
+        }
 
         return issueTokensAndBuildResponse(localAccount.getUser(), false);
     }
@@ -299,7 +304,9 @@ public class AuthService {
             socialAccountRepository.delete(socialAccount);
         });
 
-        user.delete();
+        // 닉네임·회원 태그·리캡 공유 키를 지운다. 남기는 글의 작성자는 탈퇴 표시 이름으로 보인다 (#796)
+        userProfileRepository.findByUserId(userId).ifPresent(profile -> profile.withdraw(UserService.WITHDRAWN_NICKNAME));
+        user.withdraw(UserService.WITHDRAWN_NICKNAME);
     }
 
     // 7. 애플 분기 조건 스위치 매핑 구조 보완 및 파라미터 규격 최적화

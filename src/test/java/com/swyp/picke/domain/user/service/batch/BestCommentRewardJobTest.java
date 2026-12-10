@@ -99,6 +99,27 @@ class BestCommentRewardJobTest {
         verify(creditService, never()).addCredit(13L, CreditType.BEST_COMMENT, 203L);
     }
 
+    @Test
+    @DisplayName("탈퇴 회원의 의견이 순위에 들어도 보상은 주지 않고 나머지 작성자에게만 준다 (#794)")
+    void run_skipsWithdrawnAuthors() {
+        Battle battle = battle(100L);
+        User withdrawn = user(10L);
+        withdrawn.delete();
+        Perspective top1 = perspective(200L, battle, withdrawn, 30);
+        Perspective top2 = perspective(201L, battle, user(11L), 15);
+
+        when(battleRepository.findByTargetDateBetweenAndStatusAndDeletedAtIsNull(any(), any(), any()))
+                .thenReturn(List.of(battle));
+        when(perspectiveRepository.findByBattleIdAndClassroomIsNullAndStatusOrderByLikeCountDescCreatedAtDesc(
+                battle.getId(), PerspectiveStatus.PUBLISHED, PageRequest.of(0, 3)))
+                .thenReturn(List.of(top1, top2));
+
+        job.run(LocalDate.of(2026, 4, 13));
+
+        verify(creditService, never()).addCredit(10L, CreditType.BEST_COMMENT, 200L);
+        verify(creditService).addCredit(11L, CreditType.BEST_COMMENT, 201L);
+    }
+
     private Battle battle(Long id) {
         Battle battle = Battle.builder()
                 .title("battle")

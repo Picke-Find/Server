@@ -7,6 +7,7 @@ import com.swyp.picke.domain.perspective.entity.Perspective;
 import com.swyp.picke.domain.perspective.enums.PerspectiveStatus;
 import com.swyp.picke.domain.perspective.repository.PerspectiveRepository;
 import com.swyp.picke.domain.user.enums.CreditType;
+import com.swyp.picke.domain.user.enums.UserStatus;
 import com.swyp.picke.domain.user.service.CreditService;
 import java.time.LocalDate;
 import java.util.List;
@@ -54,6 +55,10 @@ public class BestCommentRewardJob {
 
             for (Perspective perspective : topComments) {
                 if (perspective.getLikeCount() < MIN_LIKE_COUNT) {
+                    continue;
+                }
+                // 탈퇴 회원의 일반 배틀 의견은 남아 있어 순위에 들 수 있지만 보상은 주지 않는다 (#794)
+                if (perspective.getUser().getStatus() == UserStatus.DELETED) {
                     continue;
                 }
                 creditService.addCredit(

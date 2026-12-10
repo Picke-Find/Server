@@ -40,9 +40,10 @@ public interface PerspectiveCommentRepository extends JpaRepository<PerspectiveC
 
     List<PerspectiveComment> findByClassroomIdAndUserIdAndHiddenFalseOrderByCreatedAtAsc(Long classroomId, Long userId);
 
+    /** 탈퇴 시 클래스 댓글만 숨긴다. 일반 배틀 댓글은 작성자를 익명으로 보여 주며 남긴다 (#794) */
     @Modifying(flushAutomatically = true)
-    @Query("update PerspectiveComment c set c.hidden = true where c.user.id = :userId and c.hidden = false")
-    int hideAllByUserId(@Param("userId") Long userId);
+    @Query("update PerspectiveComment c set c.hidden = true where c.user.id = :userId and c.classroom is not null and c.hidden = false")
+    int hideClassCommentsByUserId(@Param("userId") Long userId);
 
     @Query("""
             select c from PerspectiveComment c

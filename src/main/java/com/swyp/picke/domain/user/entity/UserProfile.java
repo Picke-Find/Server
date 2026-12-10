@@ -67,4 +67,10 @@ public class UserProfile extends BaseEntity {
     public void updateRecapShareKey(String recapShareKey) {
         this.recapShareKey = recapShareKey;
     }
+
+    /** 회원 탈퇴: 닉네임을 탈퇴 표시 이름으로 바꾸고 리캡 공유 키를 지워 공유 링크를 끊는다 (#796) */
+    public void withdraw(String withdrawnNickname) {
+        this.nickname = withdrawnNickname;
+        this.recapShareKey = null;
+    }
 }
