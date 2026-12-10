@@ -170,6 +170,10 @@ public class AuthService {
         if (!passwordEncoder.matches(request.getPassword(), localAccount.getPasswordHash())) {
             throw new CustomException(ErrorCode.AUTH_INVALID_CREDENTIALS);
         }
+        // 탈퇴한 계정은 로그인하지 않는다. 계정이 있었는지 드러내지 않도록 같은 인증 오류를 쓴다 (#798)
+        if (localAccount.getUser().getStatus() == UserStatus.DELETED) {
+            throw new CustomException(ErrorCode.AUTH_INVALID_CREDENTIALS);
+        }
 
         return issueTokensAndBuildResponse(localAccount.getUser(), false);
     }
