@@ -216,6 +216,9 @@ picke:
   class:
     # 커스텀 배틀 클래스의 고정 썸네일 1종 (기획 Q&A). 비어 있으면 썸네일 없이 만든다.
     custom-battle-thumbnail-url: ${CLASS_CUSTOM_BATTLE_THUMBNAIL_URL:}
+  philosopher:
+    # 철학자 유형·성향 그래프 유동화 (PRD v1.1). 기존 사용자 일괄 전환을 마친 뒤 켠다.
+    dynamic-enabled: ${PHILOSOPHER_DYNAMIC_ENABLED:false}
 
 media:
   ffmpeg:

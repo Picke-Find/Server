@@ -45,8 +45,9 @@ public class RecommendationService {
         battleService.findById(battleId);
 
         // 현재 유저의 철학자 유형 및 반대 유형
+        // 유형이 없으면(유효 사후투표 5개 미만) 소크라테스로 보지 않고 일반 추천(인기순)으로 채운다 (PRD v1.1 7장)
         PhilosopherType myType = userService.getPhilosopherType(userId);
-        PhilosopherType oppositeType = myType.getWorstMatch();
+        PhilosopherType oppositeType = myType != null ? myType.getWorstMatch() : null;
 
         // 제외 대상: 이미 참여한 배틀 + 지금 보고 있는 배틀
         List<Long> excludeBattleIds = new ArrayList<>(battleVoteRepository.findParticipatedBattleIdsByUserId(userId));

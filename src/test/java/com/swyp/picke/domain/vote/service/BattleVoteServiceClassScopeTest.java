@@ -4,7 +4,6 @@ import com.swyp.picke.domain.battle.entity.Battle;
 import com.swyp.picke.domain.battle.entity.BattleOption;
 import com.swyp.picke.domain.battle.enums.BattleStatus;
 import com.swyp.picke.domain.battle.repository.BattleOptionRepository;
-import com.swyp.picke.domain.battle.repository.BattleOptionTagRepository;
 import com.swyp.picke.domain.battle.service.BattleService;
 import com.swyp.picke.domain.classroom.entity.Classroom;
 import com.swyp.picke.domain.user.dto.response.UserBattleStatusResponse;
@@ -13,7 +12,6 @@ import com.swyp.picke.domain.user.enums.UserBattleStep;
 import com.swyp.picke.domain.user.enums.UserRole;
 import com.swyp.picke.domain.user.enums.UserStatus;
 import com.swyp.picke.domain.user.repository.UserRepository;
-import com.swyp.picke.domain.user.repository.UserTendencyScoreRepository;
 import com.swyp.picke.domain.user.service.CreditService;
 import com.swyp.picke.domain.user.service.UserBattleService;
 import com.swyp.picke.domain.vote.dto.request.VoteRequest;
@@ -57,11 +55,7 @@ class BattleVoteServiceClassScopeTest {
     @Mock
     private BattleOptionRepository battleOptionRepository;
     @Mock
-    private BattleOptionTagRepository battleOptionTagRepository;
-    @Mock
     private UserRepository userRepository;
-    @Mock
-    private UserTendencyScoreRepository userTendencyScoreRepository;
     @Mock
     private UserBattleService userBattleService;
     @Mock
@@ -144,7 +138,6 @@ class BattleVoteServiceClassScopeTest {
         assertThat(response.status()).isEqualTo(UserBattleStep.COMPLETED);
         assertThat(vote.getPostVoteOption()).isSameAs(optionB);
         verify(userBattleService).upsertStep(user, battle, classroom, UserBattleStep.COMPLETED);
-        verify(userTendencyScoreRepository, never()).findByUserId(anyLong());
         verify(eventPublisher, never()).publishEvent(any());
 
         when(userBattleService.getUserBattleStatus(user, battle, classroom))

@@ -19,7 +19,13 @@ import com.swyp.picke.domain.user.enums.CharacterType;
 import com.swyp.picke.domain.user.enums.PhilosopherType;
 import com.swyp.picke.domain.user.enums.TierCode;
 import com.swyp.picke.domain.user.entity.User;
+import com.swyp.picke.domain.user.entity.UserPhilosopherResult;
 import com.swyp.picke.domain.user.entity.UserProfile;
+import com.swyp.picke.domain.user.enums.ValueAxis;
+import com.swyp.picke.domain.user.repository.UserPhilosopherResultRepository;
+import com.swyp.picke.domain.user.service.philosopher.PhilosopherFeature;
+import com.swyp.picke.domain.user.service.philosopher.PhilosopherResultService;
+import com.swyp.picke.domain.user.service.philosopher.PhilosopherScoreCalculator.AxisCount;
 import com.swyp.picke.domain.user.entity.UserSettings;
 import com.swyp.picke.domain.user.enums.VoteSide;
 import com.swyp.picke.domain.vote.entity.BattleVote;
@@ -52,6 +58,9 @@ public class MypageService {
     private final BattleQueryService battleQueryService;
     private final PerspectiveQueryService perspectiveQueryService;
     private final S3PresignedUrlService s3PresignedUrlService;
+    private final PhilosopherFeature philosopherFeature;
+    private final PhilosopherResultService philosopherResultService;
+    private final UserPhilosopherResultRepository userPhilosopherResultRepository;
 
     @Transactional
     public MypageResponse getMypage() {
@@ -109,18 +118,43 @@ public class MypageService {
         RecapResponse.PhilosopherCard bestMatchCard = toPhilosopherCard(philosopherType.getBestMatch());
         RecapResponse.PhilosopherCard worstMatchCard = toPhilosopherCard(philosopherType.getWorstMatch());
 
-        RecapResponse.Scores scores = new RecapResponse.Scores(
-                philosopherType.getPrinciple(),
-                philosopherType.getReason(),
-                philosopherType.getIndividual(),
-                philosopherType.getChange(),
-                philosopherType.getInner(),
-                philosopherType.getIdeal()
-        );
+        RecapResponse.Scores scores = philosopherFeature.isDynamicEnabled()
+                ? personalScores(userId)
+                : new RecapResponse.Scores(
+                        philosopherType.getPrinciple(),
+                        philosopherType.getReason(),
+                        philosopherType.getIndividual(),
+                        philosopherType.getChange(),
+                        philosopherType.getInner(),
+                        philosopherType.getIdeal()
+                );
 
         RecapResponse.PreferenceReport preferenceReport = buildPreferenceReport(userId);
 
         return new RecapResponse(myCard, bestMatchCard, worstMatchCard, scores, preferenceReport);
+    }
+
+    /**
+     * 개인 성향 그래프 (PRD v1.1). 필드·범위(0~100 정수)는 기존과 같고 값만 개인 결과로 바뀐다.
+     * 축 기록이 없으면 50. 저장된 결과가 없으면(전환 전 사용자 등) 저장 없이 계산만 한다.
+     */
+    private RecapResponse.Scores personalScores(Long userId) {
+        Map<ValueAxis, AxisCount> axes = userPhilosopherResultRepository.findByUserId(userId)
+                .map(UserPhilosopherResult::axes)
+                .orElseGet(() -> philosopherResultService.calculate(userId).axes());
+        return new RecapResponse.Scores(
+                percent(axes.get(ValueAxis.PRINCIPLE)),
+                percent(axes.get(ValueAxis.REASON)),
+                percent(axes.get(ValueAxis.INDIVIDUAL)),
+                percent(axes.get(ValueAxis.CHANGE)),
+                percent(axes.get(ValueAxis.INNER)),
+                percent(axes.get(ValueAxis.IDEAL))
+        );
+    }
+
+    private static int percent(AxisCount count) {
+        Double ratio = count.ratio();
+        return ratio == null ? 50 : (int) Math.round(ratio);
     }
 
     private RecapResponse.PreferenceReport buildPreferenceReport(Long userId) {
@@ -360,7 +394,8 @@ public class MypageService {
     private static final int PHILOSOPHER_CALC_THRESHOLD = 5;
 
     private PhilosopherType resolvePhilosopherType(Long userId, UserProfile profile) {
-        if (profile.getPhilosopherType() != null) {
+        // 유동화가 켜지면 유형은 사후투표마다 PhilosopherResultService 가 정한다. 여기서 처음 5개로 정하지 않는다
+        if (philosopherFeature.isDynamicEnabled() || profile.getPhilosopherType() != null) {
             return profile.getPhilosopherType();
         }
 
