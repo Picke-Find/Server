@@ -212,6 +212,36 @@ class UserServiceTest {
     }
 
     @Test
+    @DisplayName("탈퇴 회원은 닉네임·userTag 를 감추고 임시 이름으로, 캐릭터는 그대로 돌려준다 (#794)")
+    void findSummaryById_withdrawnUser_isAnonymized() {
+        User user = createUser(1L, "pique-secret");
+        user.delete();
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(userProfileRepository.findByUserId(1L)).thenReturn(Optional.of(createProfile(user, "실명닉", CharacterType.OWL)));
+
+        UserSummary summary = userService.findSummaryById(1L);
+
+        assertThat(summary).isEqualTo(new UserSummary("", UserService.WITHDRAWN_NICKNAME, "OWL"));
+    }
+
+    @Test
+    @DisplayName("작성자 일괄 조회에서도 탈퇴 회원만 익명으로 바꾸고 나머지는 그대로 둔다 (#794)")
+    void findSummariesByIds_anonymizesOnlyWithdrawnUsers() {
+        User active = createUser(1L, "tag-1");
+        User withdrawn = createUser(2L, "tag-2");
+        withdrawn.delete();
+        when(userRepository.findAllById(List.of(1L, 2L))).thenReturn(List.of(active, withdrawn));
+        when(userProfileRepository.findAllByUserIdIn(List.of(1L, 2L))).thenReturn(List.of(
+                createProfile(active, "하나", CharacterType.OWL),
+                createProfile(withdrawn, "둘", CharacterType.FOX)));
+
+        Map<Long, UserSummary> summaries = userService.findSummariesByIds(List.of(1L, 2L));
+
+        assertThat(summaries.get(1L)).isEqualTo(new UserSummary("tag-1", "하나", "OWL"));
+        assertThat(summaries.get(2L)).isEqualTo(new UserSummary("", UserService.WITHDRAWN_NICKNAME, "FOX"));
+    }
+
+    @Test
     @DisplayName("빈 목록이면 조회하지 않고 빈 맵을 돌려준다")
     void findSummariesByIds_empty() {
         assertThat(userService.findSummariesByIds(List.of())).isEmpty();

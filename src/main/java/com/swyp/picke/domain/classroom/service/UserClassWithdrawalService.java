@@ -48,8 +48,9 @@ public class UserClassWithdrawalService {
             member.leave(now, hasActivity);
         }
 
-        // Hide authored text from public and class screens while preserving rows referenced by historical records.
-        perspectiveRepository.hideAllByUserId(userId, PerspectiveStatus.HIDDEN);
-        perspectiveCommentRepository.hideAllByUserId(userId);
+        // 클래스 글만 숨긴다. 클래스를 나간 멤버의 글을 숨기는 규칙과 같고, 리포트가 참조하는 행은 지우지 않는다.
+        // 일반 배틀 관점·댓글은 남기고 작성자를 익명으로 보여 준다 (#794, UserService.WITHDRAWN_NICKNAME).
+        perspectiveRepository.hideClassPostsByUserId(userId, PerspectiveStatus.HIDDEN);
+        perspectiveCommentRepository.hideClassCommentsByUserId(userId);
     }
 }
