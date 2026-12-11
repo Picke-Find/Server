@@ -117,6 +117,17 @@ class RecommendationServiceTest {
         verify(battleTagRepository, never()).findByBattle(any());
     }
 
+    @Test
+    void 철학자_유형이_없으면_소크라테스로_보지_않고_일반_추천으로_채운다() {
+        givenCommon(10L, List.of(11L));
+        when(userService.getPhilosopherType(1L)).thenReturn(null);
+
+        RecommendationListResponse response = recommendationService.getInterestingBattles(10L, 1L);
+
+        assertThat(response.items()).extracting(RecommendationListResponse.Item::battleId)
+                .containsExactly(12L, 13L, 14L, 15L, 16L);
+    }
+
     /** 실제 DB 처럼 호출 시점의 제외 목록을 반영해 인기순으로 돌려준다 */
     private void givenCommon(Long currentBattleId, List<Long> participatedIds) {
         when(userService.getPhilosopherType(1L)).thenReturn(PhilosopherType.KANT);

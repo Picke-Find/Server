@@ -93,6 +93,18 @@ public enum PhilosopherType {
         this.imageKey = imageKey;
     }
 
+    /** 6축 고정값. 축 순서는 {@link ValueAxis} 선언 순서와 같다 (원칙·이성·개인·변화·내면·이상) */
+    public int scoreOf(ValueAxis axis) {
+        return switch (axis) {
+            case PRINCIPLE -> principle;
+            case REASON -> reason;
+            case INDIVIDUAL -> individual;
+            case CHANGE -> change;
+            case INNER -> inner;
+            case IDEAL -> ideal;
+        };
+    }
+
     public PhilosopherType getBestMatch() {
         return bestMatchName != null ? valueOf(bestMatchName) : null;
     }

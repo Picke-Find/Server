@@ -96,6 +96,11 @@ public interface BattleVoteRepository extends JpaRepository<BattleVote, Long> {
     List<BattleVote> findByUserIdAndPreVoteOptionDisplayOrderNotAndPostVoteOptionIsNotNullOrderByCreatedAtDesc(
             @Param("userId") Long userId, @Param("displayOrder") Integer displayOrder, Pageable pageable);
 
+    /** 철학자 유형 계산용: 일반 배틀 사후투표 전체 (삭제된 배틀 포함, 클래스 제외) */
+    @Query("SELECT v FROM BattleVote v JOIN FETCH v.postVoteOption po JOIN FETCH po.battle " +
+            "WHERE v.user.id = :userId AND v.classroom IS NULL")
+    List<BattleVote> findGeneralPostVotesWithOption(@Param("userId") Long userId);
+
     @Query("SELECT COUNT(v) FROM BattleVote v WHERE v.user.id = :userId AND v.classroom IS NULL AND v.postVoteOption IS NOT NULL")
     long countByUserIdAndPostVoteOptionIsNotNull(@Param("userId") Long userId);
 
