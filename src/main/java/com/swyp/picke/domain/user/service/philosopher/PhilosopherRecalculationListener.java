@@ -1,5 +1,6 @@
 package com.swyp.picke.domain.user.service.philosopher;
 
+import com.swyp.picke.domain.user.enums.PhilosopherTypeTrigger;
 import com.swyp.picke.domain.vote.event.GeneralPostVoteCompletedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,7 +26,7 @@ public class PhilosopherRecalculationListener {
             return;
         }
         try {
-            PhilosopherResultService.TypeChange change = philosopherResultService.recalculateInNewTransaction(event.userId());
+            PhilosopherResultService.TypeChange change = philosopherResultService.recalculateInNewTransaction(event.userId(), PhilosopherTypeTrigger.POST_VOTE);
             if (change.changed()) {
                 log.info("[Philosopher] 유형 변경 userId={} {} -> {}", change.userId(), change.before(), change.after());
             }
