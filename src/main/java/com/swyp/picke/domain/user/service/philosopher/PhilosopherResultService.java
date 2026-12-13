@@ -5,11 +5,16 @@ import com.swyp.picke.domain.battle.entity.BattleOption;
 import com.swyp.picke.domain.battle.entity.BattleOptionTag;
 import com.swyp.picke.domain.battle.repository.BattleOptionRepository;
 import com.swyp.picke.domain.battle.repository.BattleOptionTagRepository;
+import com.swyp.picke.domain.notification.enums.NotificationDetailCode;
+import com.swyp.picke.domain.notification.service.NotificationService;
 import com.swyp.picke.domain.tag.entity.Tag;
 import com.swyp.picke.domain.tag.enums.TagType;
+import com.swyp.picke.domain.user.entity.PhilosopherTypeHistory;
 import com.swyp.picke.domain.user.entity.UserPhilosopherResult;
 import com.swyp.picke.domain.user.entity.UserProfile;
 import com.swyp.picke.domain.user.enums.PhilosopherType;
+import com.swyp.picke.domain.user.enums.PhilosopherTypeTrigger;
+import com.swyp.picke.domain.user.repository.PhilosopherTypeHistoryRepository;
 import com.swyp.picke.domain.user.repository.UserPhilosopherResultRepository;
 import com.swyp.picke.domain.user.repository.UserProfileRepository;
 import com.swyp.picke.domain.user.service.philosopher.PhilosopherScoreCalculator.OptionTags;
@@ -45,12 +50,29 @@ public class PhilosopherResultService {
     private final BattleOptionTagRepository battleOptionTagRepository;
     private final UserProfileRepository userProfileRepository;
     private final UserPhilosopherResultRepository userPhilosopherResultRepository;
+    private final PhilosopherTypeHistoryRepository philosopherTypeHistoryRepository;
+    private final NotificationService notificationService;
+    private final PhilosopherFeature philosopherFeature;
 
-    /** 유형이 바뀌었을 때 이전·이후 유형. 처음 공개는 before 가 null, 잠금으로 바뀌면 after 가 null */
-    public record TypeChange(Long userId, PhilosopherType before, PhilosopherType after) {
+    /** 유형 변경 알림 본문 (PRD v1.1 8장). 제목은 NotificationDetailCode 기본값 '나의 철학자 유형' */
+    static final String TYPE_CHANGED_BODY = "새로운 내 철학자 유형을 확인해 보세요.";
+
+    /** 다시 계산한 결과. 처음 공개는 before 가 null, 잠금으로 바뀌면 after 가 null */
+    public record TypeChange(Long userId, PhilosopherType before, PhilosopherType after, PhilosopherType top,
+                             int validCount, boolean notified) {
         public boolean changed() {
             return before != after;
         }
+    }
+
+    /** 저장하지 않고 다시 계산했을 때의 변화만 본다 (일괄 전환 미리보기) */
+    @Transactional(readOnly = true)
+    public TypeChange preview(Long userId) {
+        PhilosopherType before = userProfileRepository.findByUserId(userId)
+                .map(UserProfile::getPhilosopherType)
+                .orElse(null);
+        Result result = PhilosopherScoreCalculator.calculate(loadResponses(userId), before);
+        return new TypeChange(userId, before, result.type(), result.top(), result.validCount(), false);
     }
 
     /** 저장하지 않고 계산만 한다 (조회·dry run 용). 기준 유형은 지금 저장된 유형 */
@@ -67,7 +89,7 @@ public class PhilosopherResultService {
      * 유효 5개 미만이면 유형을 비워 기존 잠금화면이 보이게 한다.
      */
     @Transactional
-    public TypeChange recalculate(Long userId) {
+    public TypeChange recalculate(Long userId, PhilosopherTypeTrigger trigger) {
         UserProfile profile = userProfileRepository.findByUserId(userId)
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
         PhilosopherType before = profile.getPhilosopherType();
@@ -80,13 +102,50 @@ public class PhilosopherResultService {
                         () -> userPhilosopherResultRepository.save(UserPhilosopherResult.of(profile.getUser(), result, now))
                 );
         profile.updatePhilosopherType(result.type());
-        return new TypeChange(userId, before, result.type());
+
+        boolean notified = false;
+        if (before != result.type()) {
+            PhilosopherTypeHistory history = philosopherTypeHistoryRepository.save(PhilosopherTypeHistory.of(
+                    profile.getUser(), before, result.type(), trigger, result.validCount()));
+            notified = notifyIfEnabled(history, now);
+        }
+        return new TypeChange(userId, before, result.type(), result.top(), result.validCount(), notified);
+    }
+
+    /**
+     * 아직 알림을 만들지 않은 일괄 전환 변경 이력에 알림을 만든다.
+     * 알림 플래그를 끈 채 일괄 전환했다가, 앱 대응 뒤 플래그를 켜고 부르는 용도. 이력당 1건이라 다시 불러도 중복되지 않는다.
+     */
+    @Transactional
+    public int sendPendingMigrationNotifications() {
+        if (!philosopherFeature.isNotificationEnabled()) {
+            throw new CustomException(ErrorCode.PHILOSOPHER_NOTIFICATION_DISABLED);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        int sent = 0;
+        for (PhilosopherTypeHistory history : philosopherTypeHistoryRepository.findPendingNotifications(PhilosopherTypeTrigger.MIGRATION)) {
+            if (notifyIfEnabled(history, now)) {
+                sent++;
+            }
+        }
+        return sent;
+    }
+
+    /** A → B 변경이고 알림 플래그가 켜져 있으면 앱 내 알림 1건 (푸시 없음). 처음 공개·잠금은 알림 없음 */
+    private boolean notifyIfEnabled(PhilosopherTypeHistory history, LocalDateTime now) {
+        if (!history.isNotifiable() || history.getNotifiedAt() != null || !philosopherFeature.isNotificationEnabled()) {
+            return false;
+        }
+        notificationService.createNotification(history.getUser().getId(), NotificationDetailCode.PHILOSOPHER_TYPE_CHANGED,
+                TYPE_CHANGED_BODY, history.getId());
+        history.markNotified(now);
+        return true;
     }
 
     /** 사후투표 커밋 뒤(AFTER_COMMIT) 부르는 용도. 원래 트랜잭션은 이미 끝났으므로 새 트랜잭션에서 저장한다 */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public TypeChange recalculateInNewTransaction(Long userId) {
-        return recalculate(userId);
+    public TypeChange recalculateInNewTransaction(Long userId, PhilosopherTypeTrigger trigger) {
+        return recalculate(userId, trigger);
     }
 
     private List<Response> loadResponses(Long userId) {
