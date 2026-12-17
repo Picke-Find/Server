@@ -87,6 +87,7 @@ dependencies {
     testRuntimeOnly 'com.h2database:h2'
     testImplementation 'org.springframework.boot:spring-boot-starter-test' // JPA, Web 테스트 기능 모두 포함
     testImplementation 'org.springframework.security:spring-security-test' // 시큐리티 전용 테스트
+    testImplementation 'com.tngtech.archunit:archunit-junit5:1.4.1' // 도메인 경계·레이어 규칙 테스트
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
