@@ -32,6 +32,9 @@ dependencies {
 
     // JPA
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+
+    // Redis (캐시·토큰 블랙리스트)
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     // Tumblbug supporter and digital-gift XLSX processing
     implementation 'org.apache.poi:poi-ooxml:5.4.1'
 
