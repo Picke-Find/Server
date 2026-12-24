@@ -1,6 +1,7 @@
 #!/bin/zsh
 # k6 를 설치하지 않고 도커 이미지로 실행한다. 결과는 scripts/loadtest/results/<라벨>/ 에 남는다.
 # 사용: scripts/loadtest/run_k6.sh <라벨>     예) scripts/loadtest/run_k6.sh baseline
+#       SCENARIOS="home" scripts/loadtest/run_k6.sh redis-home   # 일부 시나리오만
 # 미리 run_loadtest_server.sh 로 서버를 띄우고 seed_from_prod.py 로 데이터를 넣어 둔다.
 set -e
 cd "$(dirname "$0")"
@@ -27,7 +28,7 @@ run() {  # run <scenario> <vus>
 # 예열: JIT·커넥션 풀이 데워지기 전 수치가 섞이지 않게 한 번 돌린다
 DURATION=10s run home 5 && rm -f "${OUT}/home-vus5.json"
 
-for scenario in home recommend auth; do
+for scenario in ${=SCENARIOS:-home recommend auth}; do
   run "$scenario" 1
   run "$scenario" 20
 done
