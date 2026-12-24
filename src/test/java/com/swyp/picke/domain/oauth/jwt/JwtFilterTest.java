@@ -3,6 +3,7 @@ package com.swyp.picke.domain.oauth.jwt;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -16,6 +17,7 @@ import com.swyp.picke.domain.user.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import java.time.LocalDate;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -25,6 +27,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 @ExtendWith(MockitoExtension.class)
 class JwtFilterTest {
@@ -129,6 +132,51 @@ class JwtFilterTest {
 
         verify(filterChain, never()).doFilter(request, response);
         assertThat(response.getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    void 홈은_토큰이_있으면_사용자를_식별한다() throws Exception {
+        JwtFilter jwtFilter = new JwtFilter(jwtProvider, userDailyActivityRepository, userRepository);
+        stubValidToken();
+        User user = mock(User.class);
+        when(user.getStatus()).thenReturn(UserStatus.ACTIVE);
+        when(userRepository.findById(42L)).thenReturn(Optional.of(user));
+
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/home");
+        request.setRequestURI("/api/v1/home");
+        request.addHeader("Authorization", "Bearer valid-token");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicReference<Object> principal = new AtomicReference<>();
+        doAnswer(invocation -> {
+            principal.set(SecurityContextHolder.getContext().getAuthentication().getPrincipal());
+            return null;
+        }).when(filterChain).doFilter(request, response);
+
+        try {
+            assertThat(jwtFilter.shouldNotFilter(request)).isFalse();
+            jwtFilter.doFilterInternal(request, response, filterChain);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        assertThat(principal.get()).isEqualTo(42L);
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void 홈은_토큰이_없어도_통과한다() throws Exception {
+        JwtFilter jwtFilter = new JwtFilter(jwtProvider, userDailyActivityRepository, userRepository);
+
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/home");
+        request.setRequestURI("/api/v1/home");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThat(jwtFilter.shouldNotFilter(request)).isFalse();
+        jwtFilter.doFilterInternal(request, response, filterChain);
+
+        verify(filterChain).doFilter(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(userRepository, never()).findById(any());
     }
 
     private void stubValidToken() {

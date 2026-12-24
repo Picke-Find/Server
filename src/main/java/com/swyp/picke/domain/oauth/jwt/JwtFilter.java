@@ -56,7 +56,6 @@ public class JwtFilter extends OncePerRequestFilter {
             "/swagger-ui",
             "/v3/api-docs",
             "/webjars",
-            "/api/v1/home",      
             "/api/v1/notices",   
             "/api/test",         
             "/result",           
@@ -89,6 +88,7 @@ public class JwtFilter extends OncePerRequestFilter {
      * WHITELIST는 필터 자체를 건너뛰어 로그인 사용자도 식별되지 않으므로 분리한다.
      */
     private static final Set<String> OPTIONAL_AUTH_PATHS = Set.of(
+            "/api/v1/home",
             "/api/v1/perspectives/weekly-best"
     );
 
