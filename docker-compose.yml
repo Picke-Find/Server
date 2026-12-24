@@ -16,6 +16,15 @@ services:
     networks:
       - pique-network
 
+  redis:
+    image: redis:7-alpine
+    container_name: pique-redis
+    restart: always
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    networks:
+      - pique-network
+
 networks:
   pique-network:
     driver: bridge
