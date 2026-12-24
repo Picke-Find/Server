@@ -218,6 +218,8 @@ picke:
   cache:
     # 홈 섹션(배틀 목록·오늘의 퀴즈·투표) 캐시 시간. 조회수·댓글 수는 이 시간만큼 늦게 반영된다 (#811).
     home-ttl: ${HOME_CACHE_TTL:3m}
+    # 추천 API 인기 배틀 후보(상위 50개) 캐시 시간. 참여한 배틀은 사용자마다 걸러낸다 (#812).
+    recommendation-ttl: ${RECOMMENDATION_CACHE_TTL:3m}
   redis:
     # 서버가 뜬 뒤 Redis 에 PING 을 보내 연결 여부를 로그로 남긴다. 실패해도 서버는 계속 뜬다.
     startup-check-enabled: ${REDIS_STARTUP_CHECK_ENABLED:true}

@@ -125,6 +125,11 @@ public class BattleServiceImpl implements BattleService {
     }
 
     @Override
+    public List<Battle> getPopularBattles(int limit) {
+        return battleRepository.findPopularBattles(PageRequest.of(0, limit));
+    }
+
+    @Override
     public List<TodayBattleResponse> getMostDiscussedBattles() {
         List<Object[]> rows = battleRepository.findMostDiscussedBattles(PageRequest.of(0, HOME_MOST_DISCUSSION_LIMIT));
         List<Battle> battles = rows.stream().map(row -> (Battle) row[0]).toList();
