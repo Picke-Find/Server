@@ -21,8 +21,19 @@ count() {  # count <경로>
   echo "| $1 | $code | ${n:-0} |"
 }
 
+count_anon() {  # count_anon <경로> : 토큰 없이
+  curl -s -o /dev/null "http://localhost:8080$1"   # 예열
+  sleep 0.5
+  local before=$(wc -l < "$LOG")
+  local code=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8080$1")
+  sleep 1
+  local n=$(tail -n +$((before + 1)) "$LOG" | grep -oE "executing [0-9]+ JDBC statements" | grep -oE "[0-9]+" | paste -sd+ - | bc)
+  echo "| $1 (비로그인) | $code | ${n:-0} |"
+}
+
 echo "| 경로 | 상태 | 요청당 JDBC 문 |"
 echo "|---|---|---|"
 count /api/v1/home
+count_anon /api/v1/home
 count "/api/v1/battles/${BATTLE_ID}/recommendations/interesting"
 count /api/v1/notifications/unread
