@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -25,13 +26,16 @@ import com.swyp.picke.domain.tag.enums.TagType;
 import com.swyp.picke.domain.user.enums.PhilosopherType;
 import com.swyp.picke.domain.user.service.UserService;
 import com.swyp.picke.domain.vote.repository.BattleVoteRepository;
+import com.swyp.picke.global.infra.redis.RedisJsonCache;
 import com.swyp.picke.global.infra.s3.util.ResourceUrlProvider;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.LongStream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Pageable;
@@ -47,8 +51,19 @@ class RecommendationServiceTest {
     @Mock private BattleVoteRepository battleVoteRepository;
     @Mock private UserService userService;
     @Mock private ResourceUrlProvider urlProvider;
+    @Mock private RedisJsonCache redisJsonCache;
 
-    @InjectMocks private RecommendationService recommendationService;
+    private RecommendationService recommendationService;
+
+    @BeforeEach
+    void setUp() {
+        // 캐시는 기본으로 비어 있어 매번 DB 에서 후보를 읽는다
+        org.mockito.Mockito.lenient().when(redisJsonCache.get(PopularBattleCache.KEY, PopularBattleCache.Candidates.class))
+                .thenReturn(Optional.empty());
+        recommendationService = new RecommendationService(battleService, battleRepository, battleOptionRepository,
+                battleTagRepository, battleVoteRepository, userService, urlProvider,
+                new PopularBattleCache(redisJsonCache, Duration.ofMinutes(3)));
+    }
 
     /** 인기 점수순으로 정렬돼 있다고 가정한 배틀 10~16 */
     private final List<Battle> popular = LongStream.rangeClosed(10, 16).mapToObj(this::battle).toList();
@@ -128,11 +143,61 @@ class RecommendationServiceTest {
                 .containsExactly(12L, 13L, 14L, 15L, 16L);
     }
 
+    @Test
+    void 인기_후보가_캐시에_있으면_배틀_선택지_태그를_다시_조회하지_않는다() {
+        givenCommon(10L, List.of(11L));
+        List<RecommendationListResponse.Item> cached = LongStream.rangeClosed(10, 16)
+                .mapToObj(id -> new RecommendationListResponse.Item(id, "배틀 " + id, "요약", null, 0, List.of(), 0L, List.of()))
+                .toList();
+        when(redisJsonCache.get(PopularBattleCache.KEY, PopularBattleCache.Candidates.class))
+                .thenReturn(Optional.of(new PopularBattleCache.Candidates(cached, false)));
+
+        RecommendationListResponse response = recommendationService.getInterestingBattles(10L, 1L);
+
+        assertThat(response.items()).extracting(RecommendationListResponse.Item::battleId)
+                .containsExactly(12L, 13L, 14L, 15L, 16L);
+        verify(battleService, never()).getPopularBattles(org.mockito.ArgumentMatchers.anyInt());
+        verify(battleRepository, never()).findPopularBattlesExcluding(anyList(), any(Pageable.class));
+        verify(battleOptionRepository, never()).findByBattleIn(anyList());
+        verify(battleTagRepository, never()).findByBattleIn(anyList());
+    }
+
+    @Test
+    void 캐시가_비면_인기_후보를_읽어_저장한다() {
+        givenCommon(10L, List.of());
+
+        recommendationService.getInterestingBattles(10L, 1L);
+
+        verify(redisJsonCache).put(eq(PopularBattleCache.KEY), any(PopularBattleCache.Candidates.class), eq(Duration.ofMinutes(3)));
+        verify(battleRepository, never()).findPopularBattlesExcluding(anyList(), any(Pageable.class));
+    }
+
+    @Test
+    void 후보가_개수_제한에_걸렸는데_참여_안_한_배틀이_모자라면_DB_로_다시_고른다() {
+        // 캐시에는 10~12 만 있고 뒤에 더 있다(truncated). 11, 12 에 참여해 캐시만으로는 1개뿐
+        givenCommon(10L, List.of(11L, 12L));
+        List<RecommendationListResponse.Item> cached = LongStream.rangeClosed(10, 12)
+                .mapToObj(id -> new RecommendationListResponse.Item(id, "배틀 " + id, "요약", null, 0, List.of(), 0L, List.of()))
+                .toList();
+        when(redisJsonCache.get(PopularBattleCache.KEY, PopularBattleCache.Candidates.class))
+                .thenReturn(Optional.of(new PopularBattleCache.Candidates(cached, true)));
+
+        RecommendationListResponse response = recommendationService.getInterestingBattles(10L, 1L);
+
+        assertThat(response.items()).extracting(RecommendationListResponse.Item::battleId)
+                .containsExactly(13L, 14L, 15L, 16L, 11L);
+        verify(battleRepository, org.mockito.Mockito.atLeastOnce()).findPopularBattlesExcluding(anyList(), any(Pageable.class));
+    }
+
     /** 실제 DB 처럼 호출 시점의 제외 목록을 반영해 인기순으로 돌려준다 */
     private void givenCommon(Long currentBattleId, List<Long> participatedIds) {
         when(userService.getPhilosopherType(1L)).thenReturn(PhilosopherType.KANT);
         when(battleVoteRepository.findParticipatedBattleIdsByUserId(1L)).thenReturn(participatedIds);
-        when(battleRepository.findPopularBattlesExcluding(anyList(), any(Pageable.class))).thenAnswer(invocation -> {
+        org.mockito.Mockito.lenient().when(battleService.getPopularBattles(org.mockito.ArgumentMatchers.anyInt())).thenAnswer(invocation -> {
+            int limit = invocation.getArgument(0);
+            return popular.stream().limit(Math.min(popularLimit, limit)).toList();
+        });
+        org.mockito.Mockito.lenient().when(battleRepository.findPopularBattlesExcluding(anyList(), any(Pageable.class))).thenAnswer(invocation -> {
             List<Long> exclude = new ArrayList<>(invocation.<List<Long>>getArgument(0));
             Pageable page = invocation.getArgument(1);
             return popular.stream()

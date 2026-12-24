@@ -33,6 +33,9 @@ public interface BattleService {
 
     List<TodayBattleResponse> getMostDiscussedBattles();
 
+    /** 공개 배틀을 인기 점수순으로 limit 개까지 (추천 인기 후보 캐시용, #812) */
+    List<Battle> getPopularBattles(int limit);
+
     List<TodayBattleResponse> getTodayPicks();
 
     List<TodayBattleResponse> getNewBattles(List<Long> excludeIds);
