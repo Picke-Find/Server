@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -51,9 +52,10 @@ public class AuthController {
     @Operation(summary = "로그아웃")
     @PostMapping("/auth/logout")
     public ApiResponse<LogoutResponse> logout(
-            @AuthenticationPrincipal Long userId
+            @AuthenticationPrincipal Long userId,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization
     ) {
-        authService.logout(userId);
+        authService.logout(userId, bearerToken(authorization));
         return ApiResponse.onSuccess(new LogoutResponse(true));
     }
 
@@ -61,9 +63,14 @@ public class AuthController {
     @DeleteMapping("/me")
     public ApiResponse<WithdrawResponse> withdraw(
             @AuthenticationPrincipal Long userId,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @Valid @RequestBody WithdrawRequest request
     ) {
-        authService.withdraw(userId, request);
+        authService.withdraw(userId, request, bearerToken(authorization));
         return ApiResponse.onSuccess(new WithdrawResponse(true));
+    }
+
+    private static String bearerToken(String authorization) {
+        return authorization != null && authorization.startsWith("Bearer ") ? authorization.substring(7) : null;
     }
 }

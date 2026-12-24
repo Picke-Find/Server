@@ -1,28 +1,25 @@
 package com.swyp.picke.domain.oauth.jwt;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.swyp.picke.domain.user.entity.User;
+import com.swyp.picke.domain.oauth.service.AccessTokenBlacklist;
 import com.swyp.picke.domain.user.enums.UserStatus;
-import com.swyp.picke.domain.user.repository.UserDailyActivityRepository;
-import com.swyp.picke.domain.user.repository.UserRepository;
+import com.swyp.picke.domain.user.service.UserAccessService;
 import jakarta.servlet.FilterChain;
-import java.time.LocalDate;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -36,44 +33,42 @@ class JwtFilterTest {
     private JwtProvider jwtProvider;
 
     @Mock
-    private UserDailyActivityRepository userDailyActivityRepository;
+    private UserAccessService userAccessService;
 
     @Mock
-    private UserRepository userRepository;
+    private AccessTokenBlacklist accessTokenBlacklist;
 
     @Mock
     private FilterChain filterChain;
 
+    private JwtFilter jwtFilter;
+
+    @BeforeEach
+    void setUp() {
+        jwtFilter = new JwtFilter(jwtProvider, userAccessService, accessTokenBlacklist);
+    }
+
     @Test
     void doFilterInternal_유효한_토큰이면_오늘자_활동을_기록한다() throws Exception {
-        JwtFilter jwtFilter = new JwtFilter(jwtProvider, userDailyActivityRepository);
+        stubValidToken();
+        stubStatus(UserStatus.ACTIVE);
 
-        when(jwtProvider.validateToken("valid-token")).thenReturn(true);
-        when(jwtProvider.getUserId("valid-token")).thenReturn(42L);
-        when(jwtProvider.getRole("valid-token")).thenReturn("USER");
-
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/me/mypage");
-        request.addHeader("Authorization", "Bearer valid-token");
+        MockHttpServletRequest request = authorizedRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         jwtFilter.doFilterInternal(request, response, filterChain);
 
-        verify(userDailyActivityRepository).markActive(eq(42L), any(LocalDate.class));
+        verify(userAccessService).recordDailyActivity(42L);
         verify(filterChain).doFilter(request, response);
     }
 
     @Test
     void doFilterInternal_활동_기록이_실패해도_요청_처리는_계속된다() throws Exception {
-        JwtFilter jwtFilter = new JwtFilter(jwtProvider, userDailyActivityRepository);
+        stubValidToken();
+        stubStatus(UserStatus.ACTIVE);
+        doThrow(new RuntimeException("DB down")).when(userAccessService).recordDailyActivity(any());
 
-        when(jwtProvider.validateToken("valid-token")).thenReturn(true);
-        when(jwtProvider.getUserId("valid-token")).thenReturn(42L);
-        when(jwtProvider.getRole("valid-token")).thenReturn("USER");
-        doThrow(new RuntimeException("DB down"))
-                .when(userDailyActivityRepository).markActive(any(), any());
-
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/me/mypage");
-        request.addHeader("Authorization", "Bearer valid-token");
+        MockHttpServletRequest request = authorizedRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         jwtFilter.doFilterInternal(request, response, filterChain);
@@ -81,14 +76,27 @@ class JwtFilterTest {
         verify(filterChain).doFilter(request, response);
     }
 
+    @Test
+    void doFilterInternal_로그아웃한_토큰은_401로_거절한다() throws Exception {
+        when(jwtProvider.validateToken("valid-token")).thenReturn(true);
+        when(accessTokenBlacklist.isRevoked("valid-token")).thenReturn(true);
+
+        MockHttpServletRequest request = authorizedRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        jwtFilter.doFilterInternal(request, response, filterChain);
+
+        verify(filterChain, never()).doFilter(request, response);
+        assertThat(response.getStatus()).isEqualTo(401);
+        verify(userAccessService, never()).getStatus(any());
+        verify(userAccessService, never()).recordDailyActivity(any());
+    }
+
     @ParameterizedTest
     @EnumSource(value = UserStatus.class, names = {"ACTIVE", "PENDING"})
     void doFilterInternal_정상_계정은_요청을_통과시킨다(UserStatus status) throws Exception {
-        JwtFilter jwtFilter = new JwtFilter(jwtProvider, userDailyActivityRepository, userRepository);
         stubValidToken();
-        User user = mock(User.class);
-        when(user.getStatus()).thenReturn(status);
-        when(userRepository.findById(42L)).thenReturn(Optional.of(user));
+        stubStatus(status);
 
         MockHttpServletRequest request = authorizedRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -102,12 +110,9 @@ class JwtFilterTest {
     @ParameterizedTest
     @CsvSource({"SUSPENDED,403", "BANNED,403", "DELETED,401"})
     void doFilterInternal_막힌_계정은_요청을_거절한다(UserStatus status, int httpStatus) throws Exception {
-        JwtFilter jwtFilter = new JwtFilter(jwtProvider, userDailyActivityRepository, userRepository);
         when(jwtProvider.validateToken("valid-token")).thenReturn(true);
         when(jwtProvider.getUserId("valid-token")).thenReturn(42L);
-        User user = mock(User.class);
-        when(user.getStatus()).thenReturn(status);
-        when(userRepository.findById(42L)).thenReturn(Optional.of(user));
+        stubStatus(status);
 
         MockHttpServletRequest request = authorizedRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -120,10 +125,9 @@ class JwtFilterTest {
 
     @Test
     void doFilterInternal_없는_계정은_401로_거절한다() throws Exception {
-        JwtFilter jwtFilter = new JwtFilter(jwtProvider, userDailyActivityRepository, userRepository);
         when(jwtProvider.validateToken("valid-token")).thenReturn(true);
         when(jwtProvider.getUserId("valid-token")).thenReturn(42L);
-        when(userRepository.findById(42L)).thenReturn(Optional.empty());
+        when(userAccessService.getStatus(42L)).thenReturn(Optional.empty());
 
         MockHttpServletRequest request = authorizedRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -136,11 +140,8 @@ class JwtFilterTest {
 
     @Test
     void 홈은_토큰이_있으면_사용자를_식별한다() throws Exception {
-        JwtFilter jwtFilter = new JwtFilter(jwtProvider, userDailyActivityRepository, userRepository);
         stubValidToken();
-        User user = mock(User.class);
-        when(user.getStatus()).thenReturn(UserStatus.ACTIVE);
-        when(userRepository.findById(42L)).thenReturn(Optional.of(user));
+        stubStatus(UserStatus.ACTIVE);
 
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/home");
         request.setRequestURI("/api/v1/home");
@@ -165,8 +166,6 @@ class JwtFilterTest {
 
     @Test
     void 홈은_토큰이_없어도_통과한다() throws Exception {
-        JwtFilter jwtFilter = new JwtFilter(jwtProvider, userDailyActivityRepository, userRepository);
-
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/home");
         request.setRequestURI("/api/v1/home");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -176,13 +175,17 @@ class JwtFilterTest {
 
         verify(filterChain).doFilter(request, response);
         assertThat(response.getStatus()).isEqualTo(200);
-        verify(userRepository, never()).findById(any());
+        verify(userAccessService, never()).getStatus(any());
     }
 
     private void stubValidToken() {
         when(jwtProvider.validateToken("valid-token")).thenReturn(true);
         when(jwtProvider.getUserId("valid-token")).thenReturn(42L);
         when(jwtProvider.getRole("valid-token")).thenReturn("USER");
+    }
+
+    private void stubStatus(UserStatus status) {
+        when(userAccessService.getStatus(42L)).thenReturn(Optional.of(status));
     }
 
     private static MockHttpServletRequest authorizedRequest() {

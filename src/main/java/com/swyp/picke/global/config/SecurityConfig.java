@@ -2,8 +2,8 @@ package com.swyp.picke.global.config;
 
 import com.swyp.picke.domain.oauth.jwt.JwtFilter;
 import com.swyp.picke.domain.oauth.jwt.JwtProvider;
-import com.swyp.picke.domain.user.repository.UserDailyActivityRepository;
-import com.swyp.picke.domain.user.repository.UserRepository;
+import com.swyp.picke.domain.oauth.service.AccessTokenBlacklist;
+import com.swyp.picke.domain.user.service.UserAccessService;
 import java.util.Arrays;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -30,8 +30,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
     private final JwtProvider jwtProvider;
-    private final UserDailyActivityRepository userDailyActivityRepository;
-    private final UserRepository userRepository;
+    private final UserAccessService userAccessService;
+    private final AccessTokenBlacklist accessTokenBlacklist;
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
@@ -80,7 +80,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
-                .addFilterBefore(new JwtFilter(jwtProvider, userDailyActivityRepository, userRepository),
+                .addFilterBefore(new JwtFilter(jwtProvider, userAccessService, accessTokenBlacklist),
                         UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

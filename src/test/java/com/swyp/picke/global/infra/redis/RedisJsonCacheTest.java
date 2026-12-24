@@ -31,7 +31,7 @@ class RedisJsonCacheTest {
     private final StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
     @SuppressWarnings("unchecked")
     private final ValueOperations<String, String> valueOps = mock(ValueOperations.class);
-    private final RedisJsonCache cache = new RedisJsonCache(redisTemplate, new ObjectMapper());
+    private final RedisJsonCache cache = new RedisJsonCache(redisTemplate, new ObjectMapper(), new RedisCircuit(Duration.ofSeconds(30)));
 
     @Test
     void 저장한_JSON_을_같은_값으로_되읽는다() {
@@ -68,6 +68,19 @@ class RedisJsonCacheTest {
 
         assertThatCode(() -> cache.put("k", "v", Duration.ofMinutes(1))).doesNotThrowAnyException();
         assertThatCode(() -> cache.evict("k")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void 한_번_실패하면_차단_시간_동안_Redis_를_부르지_않는다() {
+        given(redisTemplate.opsForValue()).willThrow(new RedisConnectionFailureException("down"));
+
+        cache.get("k", HomeSections.class);
+        cache.get("k", HomeSections.class);
+        cache.put("k", "v", Duration.ofMinutes(1));
+        cache.evict("k");
+
+        org.mockito.Mockito.verify(redisTemplate, org.mockito.Mockito.times(1)).opsForValue();
+        org.mockito.Mockito.verify(redisTemplate, org.mockito.Mockito.never()).delete(anyString());
     }
 
     @Test

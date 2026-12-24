@@ -1,10 +1,11 @@
 package com.swyp.picke.domain.oauth.service;
 
+import com.swyp.picke.domain.admin.dto.testaccount.request.CreateTestAccountRequest;
+import com.swyp.picke.domain.admin.dto.testaccount.response.TestAccountResponse;
+import com.swyp.picke.domain.classroom.service.UserClassWithdrawalService;
 import com.swyp.picke.domain.oauth.client.AppleOAuthClient;
 import com.swyp.picke.domain.oauth.client.GoogleOAuthClient;
 import com.swyp.picke.domain.oauth.client.KakaoOAuthClient;
-import com.swyp.picke.domain.admin.dto.testaccount.request.CreateTestAccountRequest;
-import com.swyp.picke.domain.admin.dto.testaccount.response.TestAccountResponse;
 import com.swyp.picke.domain.oauth.dto.LocalLoginRequest;
 import com.swyp.picke.domain.oauth.dto.LoginRequest;
 import com.swyp.picke.domain.oauth.dto.LoginResponse;
@@ -17,24 +18,24 @@ import com.swyp.picke.domain.oauth.jwt.JwtProvider;
 import com.swyp.picke.domain.oauth.repository.AuthRefreshTokenRepository;
 import com.swyp.picke.domain.oauth.repository.UserLocalAccountRepository;
 import com.swyp.picke.domain.oauth.repository.UserSocialAccountRepository;
-import com.swyp.picke.domain.user.enums.CharacterType;
-import com.swyp.picke.domain.user.enums.CreditType;
-import com.swyp.picke.domain.user.enums.UserRole;
 import com.swyp.picke.domain.user.entity.User;
 import com.swyp.picke.domain.user.entity.UserProfile;
 import com.swyp.picke.domain.user.entity.UserSettings;
-import com.swyp.picke.domain.user.enums.UserStatus;
 import com.swyp.picke.domain.user.entity.UserTendencyScore;
 import com.swyp.picke.domain.user.entity.UserWithdrawal;
+import com.swyp.picke.domain.user.enums.CharacterType;
+import com.swyp.picke.domain.user.enums.CreditType;
+import com.swyp.picke.domain.user.enums.UserRole;
+import com.swyp.picke.domain.user.enums.UserStatus;
 import com.swyp.picke.domain.user.repository.UserDailyActivityRepository;
 import com.swyp.picke.domain.user.repository.UserProfileRepository;
-import com.swyp.picke.domain.user.service.UserService;
 import com.swyp.picke.domain.user.repository.UserRepository;
 import com.swyp.picke.domain.user.repository.UserSettingsRepository;
 import com.swyp.picke.domain.user.repository.UserTendencyScoreRepository;
 import com.swyp.picke.domain.user.repository.UserWithdrawalRepository;
 import com.swyp.picke.domain.user.service.CreditService;
-import com.swyp.picke.domain.classroom.service.UserClassWithdrawalService;
+import com.swyp.picke.domain.user.service.UserAccessService;
+import com.swyp.picke.domain.user.service.UserService;
 import com.swyp.picke.global.common.exception.CustomException;
 import com.swyp.picke.global.common.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -100,6 +101,8 @@ public class AuthService {
     private final UserWithdrawalRepository userWithdrawalRepository;
     private final UserDailyActivityRepository userDailyActivityRepository;
     private final JwtProvider jwtProvider;
+    private final AccessTokenBlacklist accessTokenBlacklist;
+    private final UserAccessService userAccessService;
     private final CreditService creditService;
     private final UserClassWithdrawalService userClassWithdrawalService;
     private final PasswordEncoder passwordEncoder;
@@ -272,13 +275,15 @@ public class AuthService {
         );
     }
 
-    public void logout(Long userId) {
+    /** refresh token 을 지우고, 쓰던 access token 은 남은 유효 시간 동안 블랙리스트에 넣는다 (#813). */
+    public void logout(Long userId, String accessToken) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
         refreshTokenRepository.deleteByUser(user);
+        accessTokenBlacklist.revoke(accessToken);
     }
 
-    public void withdraw(Long userId, WithdrawRequest request) {
+    public void withdraw(Long userId, WithdrawRequest request, String accessToken) {
         User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
         refreshTokenRepository.deleteByUser(user);
@@ -307,6 +312,9 @@ public class AuthService {
         // 닉네임·회원 태그·리캡 공유 키를 지운다. 남기는 글의 작성자는 탈퇴 표시 이름으로 보인다 (#796)
         userProfileRepository.findByUserId(userId).ifPresent(profile -> profile.withdraw(UserService.WITHDRAWN_NICKNAME));
         user.withdraw(UserService.WITHDRAWN_NICKNAME);
+        // 인증 필터가 캐시된 ACTIVE 상태로 통과시키지 않도록 커밋 뒤 바로 지운다 (#813)
+        userAccessService.evictStatus(userId);
+        accessTokenBlacklist.revoke(accessToken);
     }
 
     // 7. 애플 분기 조건 스위치 매핑 구조 보완 및 파라미터 규격 최적화
