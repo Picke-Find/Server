@@ -13,6 +13,8 @@ public enum NotificationDetailCode {
     CREDIT_EARNED(3, NotificationCategory.CONTENT, "포인트 적립"),
     COMMENT_LIKE(6, NotificationCategory.CONTENT, "내 답글에 좋아요가 달렸어요"),
     NEW_COMMENT(7, NotificationCategory.CONTENT, "내 답글에 댓글이 달렸어요"),
+    /** 철학자 유형 변경 (PRD v1.1 8장). referenceId = philosopher_type_histories.id. 누르면 내 철학자 결과 화면 */
+    PHILOSOPHER_TYPE_CHANGED(9, NotificationCategory.CONTENT, "나의 철학자 유형"),
 
     // NOTICE (4)
     POLICY_CHANGE(4, NotificationCategory.NOTICE, "공지사항"),

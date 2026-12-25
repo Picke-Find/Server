@@ -1,9 +1,9 @@
 package com.swyp.picke.domain.oauth.jwt;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.swyp.picke.domain.user.entity.User;
-import com.swyp.picke.domain.user.repository.UserDailyActivityRepository;
-import com.swyp.picke.domain.user.repository.UserRepository;
+import com.swyp.picke.domain.oauth.service.AccessTokenBlacklist;
+import com.swyp.picke.domain.user.enums.UserStatus;
+import com.swyp.picke.domain.user.service.UserAccessService;
 import com.swyp.picke.global.common.exception.ErrorCode;
 import com.swyp.picke.global.common.response.ApiResponse;
 import jakarta.servlet.FilterChain;
@@ -18,7 +18,6 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
@@ -26,20 +25,18 @@ import java.util.Set;
 public class JwtFilter extends OncePerRequestFilter {
 
     private final JwtProvider jwtProvider;
-    private final UserDailyActivityRepository userDailyActivityRepository;
-    private final UserRepository userRepository;
+    private final UserAccessService userAccessService;
+    private final AccessTokenBlacklist accessTokenBlacklist;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public JwtFilter(JwtProvider jwtProvider, UserDailyActivityRepository userDailyActivityRepository,
-                     UserRepository userRepository) {
+    /**
+     * 요청마다 하던 계정 상태 조회·일일 활동 기록은 {@link UserAccessService} 가 Redis 로 줄인다 (#813).
+     */
+    public JwtFilter(JwtProvider jwtProvider, UserAccessService userAccessService,
+                     AccessTokenBlacklist accessTokenBlacklist) {
         this.jwtProvider = jwtProvider;
-        this.userDailyActivityRepository = userDailyActivityRepository;
-        this.userRepository = userRepository;
-    }
-
-    /** Compatibility constructor for isolated filter tests; production wiring always supplies UserRepository. */
-    public JwtFilter(JwtProvider jwtProvider, UserDailyActivityRepository userDailyActivityRepository) {
-        this(jwtProvider, userDailyActivityRepository, null);
+        this.userAccessService = userAccessService;
+        this.accessTokenBlacklist = accessTokenBlacklist;
     }
 
     // 1. 화이트리스트 상수 관리
@@ -56,7 +53,6 @@ public class JwtFilter extends OncePerRequestFilter {
             "/swagger-ui",
             "/v3/api-docs",
             "/webjars",
-            "/api/v1/home",      
             "/api/v1/notices",   
             "/api/test",         
             "/result",           
@@ -89,6 +85,7 @@ public class JwtFilter extends OncePerRequestFilter {
      * WHITELIST는 필터 자체를 건너뛰어 로그인 사용자도 식별되지 않으므로 분리한다.
      */
     private static final Set<String> OPTIONAL_AUTH_PATHS = Set.of(
+            "/api/v1/home",
             "/api/v1/perspectives/weekly-best"
     );
 
@@ -113,6 +110,12 @@ public class JwtFilter extends OncePerRequestFilter {
                 if (!jwtProvider.validateToken(token)) {
                     log.error("[JwtFilter] Invalid or Expired token for URI: {}", requestUri);
                     setErrorResponse(response, ErrorCode.AUTH_ACCESS_TOKEN_EXPIRED);
+                    return;
+                }
+
+                if (accessTokenBlacklist.isRevoked(token)) {
+                    log.warn("[JwtFilter] Revoked (logged out) token for URI: {}", requestUri);
+                    setErrorResponse(response, ErrorCode.AUTH_UNAUTHORIZED);
                     return;
                 }
 
@@ -151,15 +154,11 @@ public class JwtFilter extends OncePerRequestFilter {
     }
 
     private ErrorCode accountError(Long userId) {
-        if (userRepository == null) {
-            return null;
-        }
-        // Optional.map 안에서 null 을 돌려주면 빈 값이 되어 정상 계정도 401 이 되므로 조회와 판정을 나눈다
-        User user = userRepository.findById(userId).orElse(null);
-        if (user == null) {
+        UserStatus status = userAccessService.getStatus(userId).orElse(null);
+        if (status == null) {
             return ErrorCode.AUTH_UNAUTHORIZED;
         }
-        return switch (user.getStatus()) {
+        return switch (status) {
             case ACTIVE, PENDING -> null;
             case SUSPENDED -> ErrorCode.USER_SUSPENDED;
             case BANNED -> ErrorCode.USER_BANNED;
@@ -172,7 +171,7 @@ public class JwtFilter extends OncePerRequestFilter {
      */
     private void recordActivity(Long userId) {
         try {
-            userDailyActivityRepository.markActive(userId, LocalDate.now());
+            userAccessService.recordDailyActivity(userId);
         } catch (Exception e) {
             log.warn("[JwtFilter] Failed to record daily activity for userId={}: {}", userId, e.getMessage());
         }

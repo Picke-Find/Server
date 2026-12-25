@@ -21,7 +21,12 @@ import com.swyp.picke.domain.user.entity.CreditHistory;
 import com.swyp.picke.domain.user.enums.ActivityType;
 import com.swyp.picke.domain.user.enums.CharacterType;
 import com.swyp.picke.domain.user.enums.CreditType;
+import com.swyp.picke.domain.user.entity.UserPhilosopherResult;
 import com.swyp.picke.domain.user.enums.PhilosopherType;
+import com.swyp.picke.domain.user.repository.UserPhilosopherResultRepository;
+import com.swyp.picke.domain.user.service.philosopher.PhilosopherFeature;
+import com.swyp.picke.domain.user.service.philosopher.PhilosopherResultService;
+import com.swyp.picke.domain.user.service.philosopher.PhilosopherScoreCalculator;
 import com.swyp.picke.domain.user.enums.TierCode;
 import com.swyp.picke.domain.user.entity.User;
 import com.swyp.picke.domain.user.entity.UserProfile;
@@ -51,6 +56,8 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -72,6 +79,12 @@ class MypageServiceTest {
     private PerspectiveQueryService perspectiveQueryService;
     @Mock
     private S3PresignedUrlService s3PresignedUrlService;
+    @Mock
+    private PhilosopherFeature philosopherFeature;
+    @Mock
+    private PhilosopherResultService philosopherResultService;
+    @Mock
+    private UserPhilosopherResultRepository userPhilosopherResultRepository;
 
     @InjectMocks
     private MypageService mypageService;
@@ -185,6 +198,58 @@ class MypageServiceTest {
         assertThat(response.preferenceReport().battleWinRate()).isEqualTo(70);
         assertThat(response.preferenceReport().favoriteTopics()).hasSize(2);
         assertThat(response.preferenceReport().favoriteTopics().get(0).tagName()).isEqualTo("정치");
+    }
+
+    @Test
+    @DisplayName("유동화가 켜지면 리캡 6축은 유형 고정값이 아니라 저장된 개인 결과 비율이다 (기록 없는 축은 50)")
+    void getRecap_uses_personal_scores_when_dynamic_enabled() {
+        User user = createUser(1L, "tag");
+        UserProfile profile = createProfile(user, "nick", CharacterType.OWL);
+        profile.updatePhilosopherType(PhilosopherType.KANT);
+        UserPhilosopherResult result = UserPhilosopherResult.of(user, PhilosopherScoreCalculator.calculate(List.of(
+                response("원칙", "결과"), response("원칙", "결과"), response("결과", "원칙"),
+                response("이성", null), response("이상", null)), null), java.time.LocalDateTime.now());
+
+        when(philosopherFeature.isDynamicEnabled()).thenReturn(true);
+        when(userService.findCurrentUser()).thenReturn(user);
+        when(userService.findUserProfile(1L)).thenReturn(profile);
+        when(userPhilosopherResultRepository.findByUserId(1L)).thenReturn(java.util.Optional.of(result));
+        when(s3PresignedUrlService.generatePresignedUrl(anyString())).thenReturn("https://presigned-url");
+        when(voteQueryService.findParticipatedBattleIds(1L)).thenReturn(List.of());
+        when(battleQueryService.getTopTagsByBattleIds(List.of(), 4)).thenReturn(new LinkedHashMap<>());
+
+        RecapResponse response = mypageService.getRecap();
+
+        assertThat(response.myCard().philosopherType()).isEqualTo(PhilosopherType.KANT);
+        assertThat(response.scores().principle()).isEqualTo(67); // 원칙 2 : 결과 1
+        assertThat(response.scores().reason()).isEqualTo(100);
+        assertThat(response.scores().individual()).isEqualTo(50); // 기록 없음
+        assertThat(response.scores().ideal()).isEqualTo(100);
+    }
+
+    @Test
+    @DisplayName("유동화가 켜지면 마이페이지는 처음 5개 투표로 유형을 정하지 않는다 (5개 미만은 잠금)")
+    void getMypage_does_not_calculate_legacy_type_when_dynamic_enabled() {
+        User user = createUser(1L, "myTag");
+        UserProfile profile = createProfile(user, "nick", CharacterType.OWL);
+
+        when(philosopherFeature.isDynamicEnabled()).thenReturn(true);
+        when(userService.findCurrentUser()).thenReturn(user);
+        when(userService.findUserProfile(1L)).thenReturn(profile);
+        when(creditService.getTotalPoints(1L)).thenReturn(0);
+        when(s3PresignedUrlService.generatePresignedUrl(anyString())).thenReturn("https://presigned-url");
+
+        MypageResponse response = mypageService.getMypage();
+
+        assertThat(response.philosopher()).isNull();
+        verify(voteQueryService, never()).findFirstNVotedOptionIds(anyLong(), anyInt());
+    }
+
+    private static PhilosopherScoreCalculator.Response response(String selectedValue, String otherValue) {
+        return new PhilosopherScoreCalculator.Response(
+                new PhilosopherScoreCalculator.OptionTags(java.util.Set.of(PhilosopherType.KANT), java.util.Set.of(selectedValue)),
+                List.of(new PhilosopherScoreCalculator.OptionTags(java.util.Set.of(PhilosopherType.MARX),
+                        otherValue == null ? java.util.Set.of() : java.util.Set.of(otherValue))));
     }
 
     @Test

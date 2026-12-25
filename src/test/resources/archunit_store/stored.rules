@@ -1,0 +1,9 @@
+#
+#Wed Dec 16 14:24:27 KST 2026
+classes\ that\ reside\ in\ a\ package\ 'com.swyp.picke.domain..'\ should\ not\ depend\ on\ repositories\ of\ other\ domains,\ because\ \uB2E4\uB978\ \uB3C4\uBA54\uC778\uC758\ \uB370\uC774\uD130\uB294\ \uADF8\ \uB3C4\uBA54\uC778\uC758\ Service(\uC870\uD68C\ \uC11C\uBE44\uC2A4)\uB85C\uB9CC\ \uC77D\uACE0\ \uC4F4\uB2E4=023a61e9-cdee-4f7f-b5e9-7802f6320dd0
+classes\ that\ reside\ in\ a\ package\ 'com.swyp.picke.domain..'\ should\ not\ form\ bidirectional\ dependencies\ between\ domains=632f59dd-7c46-4f99-9959-3677ae4dc367
+no\ classes\ that\ reside\ in\ a\ package\ '..controller..'\ should\ depend\ on\ classes\ that\ reside\ in\ a\ package\ '..repository..'=d842beba-de20-4c84-91b0-d5518d52d074
+no\ classes\ that\ reside\ in\ a\ package\ '..entity..'\ should\ depend\ on\ classes\ that\ reside\ in\ any\ package\ ['..service..',\ '..repository..',\ '..dto..']=b2dfb90f-7145-4e61-aab6-7e0c27749504
+no\ classes\ that\ reside\ in\ a\ package\ 'com.swyp.picke.domain..'\ and\ reside\ outside\ of\ package\ 'com.swyp.picke.domain.admin..'\ should\ depend\ on\ classes\ that\ reside\ in\ a\ package\ 'com.swyp.picke.domain.admin..',\ because\ \uAD00\uB9AC\uC790\ \uAE30\uB2A5\uC774\ \uC77C\uBC18\ \uB3C4\uBA54\uC778\uC744\ \uC4F0\uB294\ \uBC29\uD5A5\uB9CC\ \uD5C8\uC6A9\uD55C\uB2E4.\ \uACF5\uD1B5\ DTO\ \uB294\ \uD574\uB2F9\ \uB3C4\uBA54\uC778\uC73C\uB85C\ \uC62E\uAE34\uB2E4=7d335c61-c1d9-4ea7-9d67-853b17292cf5
+no\ classes\ that\ reside\ in\ any\ package\ ['..service..',\ '..repository..',\ '..entity..']\ should\ depend\ on\ classes\ that\ reside\ in\ a\ package\ '..controller..'=ec4fb7ba-92b2-42fb-808a-b55713ea0fe1
+no\ classes\ that\ reside\ in\ any\ package\ ['com.swyp.picke.global.common..',\ 'com.swyp.picke.global.util..']\ should\ depend\ on\ classes\ that\ reside\ in\ a\ package\ 'com.swyp.picke.domain..'=9ae908ac-5935-480c-ba24-66460f8a399d

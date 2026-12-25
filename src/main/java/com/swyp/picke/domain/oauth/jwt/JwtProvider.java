@@ -39,6 +39,8 @@ public class JwtProvider {
         return Jwts.builder()
                 .subject(String.valueOf(userId))
                 .claim("role", role)
+                // 로그아웃 블랙리스트가 토큰을 가리키는 ID (#813)
+                .id(UUID.randomUUID().toString())
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + accessTokenExpiration))
                 .signWith(key)
@@ -60,6 +62,16 @@ public class JwtProvider {
     public String getRole(String token) {
         Claims claims = getClaims(token);
         return claims.get("role", String.class);
+    }
+
+    // token 의 ID(jti). #813 이전에 발급된 토큰에는 없어 null 이다
+    public String getTokenId(String token) {
+        return getClaims(token).getId();
+    }
+
+    // token 만료 시각
+    public Date getExpiration(String token) {
+        return getClaims(token).getExpiration();
     }
 
     // token 유효성 검증

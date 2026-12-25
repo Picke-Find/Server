@@ -20,8 +20,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -32,6 +35,8 @@ public class RecommendationService {
     private static final int SAME_TYPE_COUNT = 3;
     private static final int OPPOSITE_TYPE_COUNT = 2;
     private static final int TOTAL_COUNT = SAME_TYPE_COUNT + OPPOSITE_TYPE_COUNT;
+    /** 공용 캐시에 담는 인기 후보 수. 참여한 배틀을 빼고도 5개가 남을 만큼 넉넉히 둔다 (#812) */
+    static final int POPULAR_CANDIDATE_LIMIT = 50;
 
     private final BattleService battleService;
     private final BattleRepository battleRepository;
@@ -40,24 +45,39 @@ public class RecommendationService {
     private final BattleVoteRepository battleVoteRepository;
     private final UserService userService;
     private final ResourceUrlProvider urlProvider;
+    private final PopularBattleCache popularBattleCache;
 
     public RecommendationListResponse getInterestingBattles(Long battleId, Long userId) {
         battleService.findById(battleId);
 
         // 현재 유저의 철학자 유형 및 반대 유형
+        // 유형이 없으면(유효 사후투표 5개 미만) 소크라테스로 보지 않고 일반 추천(인기순)으로 채운다 (PRD v1.1 7장)
         PhilosopherType myType = userService.getPhilosopherType(userId);
-        PhilosopherType oppositeType = myType.getWorstMatch();
+        PhilosopherType oppositeType = myType != null ? myType.getWorstMatch() : null;
+
+        List<Long> sameTypeUserIds = findUserIdsByPhilosopherType(myType);
+        List<Long> oppositeTypeUserIds = findUserIdsByPhilosopherType(oppositeType);
+        List<Long> participatedBattleIds = battleVoteRepository.findParticipatedBattleIdsByUserId(userId);
+
+        // 유형별 후보가 없으면 같은 유형·반대 유형 모두 인기순이 되므로 공용 인기 후보 캐시에서 고른다 (#812)
+        if (sameTypeUserIds.isEmpty() && oppositeTypeUserIds.isEmpty()) {
+            Optional<List<RecommendationListResponse.Item>> picked =
+                    pickFromPopularCandidates(battleId, new HashSet<>(participatedBattleIds));
+            if (picked.isPresent()) {
+                return new RecommendationListResponse(picked.get(), null, false);
+            }
+        }
 
         // 제외 대상: 이미 참여한 배틀 + 지금 보고 있는 배틀
-        List<Long> excludeBattleIds = new ArrayList<>(battleVoteRepository.findParticipatedBattleIdsByUserId(userId));
+        List<Long> excludeBattleIds = new ArrayList<>(participatedBattleIds);
         excludeBattleIds.add(battleId);
 
         // 같은 유형 유저들이 참여한 배틀 중 인기 점수순 (Score = V*1.0 + C*1.5 + Vw*0.2)
-        List<Battle> sameBattles = findBattles(findUserIdsByPhilosopherType(myType), excludeBattleIds, SAME_TYPE_COUNT);
+        List<Battle> sameBattles = findBattles(sameTypeUserIds, excludeBattleIds, SAME_TYPE_COUNT);
 
         // 앞에서 고른 배틀은 반대 유형 조회에서 다시 나오지 않게 뺀다
         sameBattles.forEach(battle -> excludeBattleIds.add(battle.getId()));
-        List<Battle> oppositeBattles = findBattles(findUserIdsByPhilosopherType(oppositeType), excludeBattleIds, OPPOSITE_TYPE_COUNT);
+        List<Battle> oppositeBattles = findBattles(oppositeTypeUserIds, excludeBattleIds, OPPOSITE_TYPE_COUNT);
 
         List<Battle> result = new ArrayList<>();
         result.addAll(sameBattles);
@@ -65,6 +85,38 @@ public class RecommendationService {
         result.addAll(fillWithParticipatedBattles(battleId, result));
 
         return new RecommendationListResponse(toItems(result), null, false);
+    }
+
+    /**
+     * 공용 인기 후보에서 DB 경로와 같은 규칙으로 고른다.
+     * 참여하지 않은 배틀을 인기순으로 먼저 넣고, 모자라면 참여한 배틀을 인기순으로 채운다. 보고 있는 배틀은 뺀다.
+     * 후보가 개수 제한에 걸렸는데 참여하지 않은 배틀이 모자라면, 캐시 밖에 더 있을 수 있어 DB 경로로 넘긴다.
+     */
+    private Optional<List<RecommendationListResponse.Item>> pickFromPopularCandidates(Long battleId, Set<Long> participated) {
+        PopularBattleCache.Candidates candidates = popularBattleCache.getOrLoad(this::loadPopularCandidates);
+        List<RecommendationListResponse.Item> ranked = candidates.items().stream()
+                .filter(item -> !item.battleId().equals(battleId))
+                .toList();
+
+        List<RecommendationListResponse.Item> result = new ArrayList<>(ranked.stream()
+                .filter(item -> !participated.contains(item.battleId()))
+                .limit(TOTAL_COUNT)
+                .toList());
+        if (result.size() < TOTAL_COUNT && candidates.truncated()) {
+            return Optional.empty();
+        }
+        ranked.stream()
+                .filter(item -> participated.contains(item.battleId()))
+                .limit(TOTAL_COUNT - result.size())
+                .forEach(result::add);
+        return Optional.of(result);
+    }
+
+    private PopularBattleCache.Candidates loadPopularCandidates() {
+        List<Battle> battles = battleService.getPopularBattles(POPULAR_CANDIDATE_LIMIT + 1);
+        boolean truncated = battles.size() > POPULAR_CANDIDATE_LIMIT;
+        List<Battle> kept = truncated ? battles.subList(0, POPULAR_CANDIDATE_LIMIT) : battles;
+        return new PopularBattleCache.Candidates(toItems(kept), truncated);
     }
 
     /**

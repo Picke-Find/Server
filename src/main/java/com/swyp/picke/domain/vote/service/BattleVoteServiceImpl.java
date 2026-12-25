@@ -3,18 +3,14 @@ package com.swyp.picke.domain.vote.service;
 import com.swyp.picke.domain.battle.entity.Battle;
 import com.swyp.picke.domain.battle.entity.BattleOption;
 import com.swyp.picke.domain.battle.repository.BattleOptionRepository;
-import com.swyp.picke.domain.battle.repository.BattleOptionTagRepository;
 import com.swyp.picke.domain.battle.repository.BattleRepository;
 import com.swyp.picke.domain.battle.service.BattleService;
 import com.swyp.picke.domain.classroom.entity.Classroom;
-import com.swyp.picke.domain.tag.enums.TagType;
 import com.swyp.picke.domain.user.dto.response.UserBattleStatusResponse;
 import com.swyp.picke.domain.user.entity.User;
-import com.swyp.picke.domain.user.entity.UserTendencyScore;
 import com.swyp.picke.domain.user.enums.CreditType;
 import com.swyp.picke.domain.user.enums.UserBattleStep;
 import com.swyp.picke.domain.user.repository.UserRepository;
-import com.swyp.picke.domain.user.repository.UserTendencyScoreRepository;
 import com.swyp.picke.domain.user.service.CreditService;
 import com.swyp.picke.domain.user.service.UserBattleService;
 import com.swyp.picke.domain.vote.converter.VoteConverter;
@@ -24,6 +20,7 @@ import com.swyp.picke.domain.vote.dto.response.VoteResultResponse;
 import com.swyp.picke.domain.vote.dto.response.VoteStatsResponse;
 import com.swyp.picke.domain.vote.entity.BattleVote;
 import com.swyp.picke.domain.vote.repository.BattleVoteRepository;
+import com.swyp.picke.domain.vote.event.GeneralPostVoteCompletedEvent;
 import com.swyp.picke.domain.vote.sse.VoteUpdatedEvent;
 import com.swyp.picke.global.common.exception.CustomException;
 import com.swyp.picke.global.common.exception.ErrorCode;
@@ -60,9 +57,7 @@ public class BattleVoteServiceImpl implements BattleVoteService {
     private final BattleService battleService;
     private final BattleRepository battleRepository;
     private final BattleOptionRepository battleOptionRepository;
-    private final BattleOptionTagRepository battleOptionTagRepository;
     private final UserRepository userRepository;
-    private final UserTendencyScoreRepository userTendencyScoreRepository;
     private final UserBattleService userBattleService;
     private final CreditService creditService;
     private final ApplicationEventPublisher eventPublisher;
@@ -253,29 +248,15 @@ public class BattleVoteServiceImpl implements BattleVoteService {
             throw new CustomException(ErrorCode.VOTE_ALREADY_SUBMITTED);
         }
 
-        BattleOption previousOption = vote.getPostVoteOption();
         vote.doPostVote(option);
-        if (classroom == null) {
-            userTendencyScoreRepository.findByUserId(userId).ifPresent(score -> {
-                if (previousOption != null) {
-                    applyValueTags(score, previousOption, -1);
-                }
-                applyValueTags(score, option, 1);
-            });
-        }
         userBattleService.upsertStep(user, battle, classroom, UserBattleStep.COMPLETED);
         if (classroom == null) {
             eventPublisher.publishEvent(new VoteUpdatedEvent(battleId));
+            // 철학자 유형·성향 그래프는 커밋 뒤 사후투표 전체로 다시 계산한다 (PRD v1.1). 예전처럼 점수에 더하지 않는다
+            eventPublisher.publishEvent(new GeneralPostVoteCompletedEvent(userId));
         }
 
         return new VoteResultResponse(vote.getId(), UserBattleStep.COMPLETED);
-    }
-
-    private void applyValueTags(UserTendencyScore score, BattleOption option, int multiplier) {
-        battleOptionTagRepository.findByBattleOption(option).stream()
-                .map(optionTag -> optionTag.getTag())
-                .filter(tag -> tag.getType() == TagType.VALUE)
-                .forEach(tag -> score.applyValueTag(tag.getName(), multiplier));
     }
 
     /** 어드민 배틀 투표 초기화: 일반 배틀 투표만 지운다. 클래스 내 투표는 클래스 결과의 일부라 건드리지 않는다 */

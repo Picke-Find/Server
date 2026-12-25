@@ -15,6 +15,7 @@ import com.swyp.picke.domain.oauth.entity.UserSocialAccount;
 import com.swyp.picke.global.common.exception.CustomException;
 import com.swyp.picke.global.common.exception.ErrorCode;
 import com.swyp.picke.domain.oauth.jwt.JwtProvider;
+import com.swyp.picke.domain.user.service.UserAccessService;
 import com.swyp.picke.domain.oauth.repository.AuthRefreshTokenRepository;
 import com.swyp.picke.domain.oauth.repository.UserLocalAccountRepository;
 import com.swyp.picke.domain.oauth.repository.UserSocialAccountRepository;
@@ -67,6 +68,8 @@ class OAuthServiceTest {
     @Mock private UserWithdrawalRepository userWithdrawalRepository;
     @Mock private UserDailyActivityRepository userDailyActivityRepository;
     @Mock private JwtProvider jwtProvider;
+    @Mock private AccessTokenBlacklist accessTokenBlacklist;
+    @Mock private UserAccessService userAccessService;
     @Mock private CreditService creditService;
     @Mock private UserClassWithdrawalService userClassWithdrawalService;
     @Mock private PasswordEncoder passwordEncoder;
@@ -81,7 +84,7 @@ class OAuthServiceTest {
                 socialAccountRepository, localAccountRepository, refreshTokenRepository,
                 userProfileRepository, userSettingsRepository, userTendencyScoreRepository,
                 userWithdrawalRepository, userDailyActivityRepository,
-                jwtProvider, creditService, userClassWithdrawalService, passwordEncoder
+                jwtProvider, accessTokenBlacklist, userAccessService, creditService, userClassWithdrawalService, passwordEncoder
         );
     }
 
@@ -354,6 +357,21 @@ class OAuthServiceTest {
     }
 
     @Test
+    void logout_refresh_token_을_지우고_access_token_을_블랙리스트에_넣는다() {
+        User user = User.builder()
+                .userTag("pique-test")
+                .role(UserRole.USER)
+                .status(UserStatus.ACTIVE)
+                .build();
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+
+        authService.logout(1L, "access-token");
+
+        verify(refreshTokenRepository).deleteByUser(user);
+        verify(accessTokenBlacklist).revoke("access-token");
+    }
+
+    @Test
     void withdraw_탈퇴사유를_저장하고_사용자를_삭제처리한다() {
         User user = User.builder()
                 .userTag("pique-test")
@@ -364,7 +382,7 @@ class OAuthServiceTest {
         when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
         when(userWithdrawalRepository.existsByUser_Id(1L)).thenReturn(false);
 
-        authService.withdraw(1L, new WithdrawRequest(WithdrawalReason.NO_TIME));
+        authService.withdraw(1L, new WithdrawRequest(WithdrawalReason.NO_TIME), "access-token");
 
         verify(refreshTokenRepository).deleteByUser(user);
 
@@ -375,6 +393,9 @@ class OAuthServiceTest {
         verify(userClassWithdrawalService).apply(eq(user), any());
         assertThat(user.getStatus()).isEqualTo(UserStatus.DELETED);
         assertThat(user.getDeletedAt()).isNotNull();
+        // 필터가 캐시된 ACTIVE 로 통과시키지 않게 상태 캐시를 지우고, 쓰던 access token 을 막는다 (#813)
+        verify(userAccessService).evictStatus(1L);
+        verify(accessTokenBlacklist).revoke("access-token");
     }
 
     @Test
@@ -397,7 +418,7 @@ class OAuthServiceTest {
         when(userWithdrawalRepository.existsByUser_Id(7L)).thenReturn(false);
         when(userProfileRepository.findByUserId(7L)).thenReturn(Optional.of(profile));
 
-        authService.withdraw(7L, new WithdrawRequest(WithdrawalReason.NO_TIME));
+        authService.withdraw(7L, new WithdrawRequest(WithdrawalReason.NO_TIME), "access-token");
 
         assertThat(user.getNickname()).isEqualTo(UserService.WITHDRAWN_NICKNAME);
         assertThat(user.getUserTag()).isEqualTo("deleted_7");
@@ -416,7 +437,7 @@ class OAuthServiceTest {
         when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
         when(userWithdrawalRepository.existsByUser_Id(1L)).thenReturn(true);
 
-        authService.withdraw(1L, new WithdrawRequest(WithdrawalReason.OTHER));
+        authService.withdraw(1L, new WithdrawRequest(WithdrawalReason.OTHER), "access-token");
 
         verify(refreshTokenRepository).deleteByUser(user);
         verify(userWithdrawalRepository, never()).save(any());
@@ -445,7 +466,7 @@ class OAuthServiceTest {
         when(socialAccountRepository.findByUser(user)).thenReturn(Optional.of(socialAccount));
 
         // when
-        authService.withdraw(userId, new WithdrawRequest(WithdrawalReason.NO_TIME));
+        authService.withdraw(userId, new WithdrawRequest(WithdrawalReason.NO_TIME), "access-token");
 
         // then
         // 1. 애플 연동 해제 전용 클라이언트 API가 정상 전사 되었는지 추적

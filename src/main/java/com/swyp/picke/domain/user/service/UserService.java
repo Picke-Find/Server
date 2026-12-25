@@ -5,6 +5,7 @@ import com.swyp.picke.domain.user.dto.request.UpdateUserProfileRequest;
 import com.swyp.picke.domain.user.dto.response.MyProfileResponse;
 import com.swyp.picke.domain.user.dto.response.UserSummary;
 import com.swyp.picke.domain.user.enums.PhilosopherType;
+import com.swyp.picke.domain.user.service.philosopher.PhilosopherFeature;
 import com.swyp.picke.domain.user.enums.UserStatus;
 import com.swyp.picke.domain.user.entity.User;
 import com.swyp.picke.domain.user.entity.UserProfile;
@@ -43,6 +44,7 @@ public class UserService {
     private final UserTendencyScoreRepository userTendencyScoreRepository;
     private final VoteQueryService voteQueryService;
     private final BattleQueryService battleQueryService;
+    private final PhilosopherFeature philosopherFeature;
 
     @Transactional
     public MyProfileResponse updateMyProfile(UpdateUserProfileRequest request) {
@@ -67,11 +69,12 @@ public class UserService {
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
     }
 
+    /** 추천용 철학자 유형. 유동화가 켜져 있으면 저장된 유형만 쓰고, 유효 5개 미만이면 null (소크라테스로 보지 않는다) */
     @Transactional
     public PhilosopherType getPhilosopherType(Long userId) {
         UserProfile profile = findUserProfile(userId);
 
-        if (profile.getPhilosopherType() != null) {
+        if (philosopherFeature.isDynamicEnabled() || profile.getPhilosopherType() != null) {
             return profile.getPhilosopherType();
         }
 

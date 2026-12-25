@@ -91,6 +91,9 @@ picke:
     root: ${java.io.tmpdir}/picke-local-storage-test
   class-report:
     scheduler-enabled: false
+  redis:
+    # 테스트는 Redis 없이 돈다. 연결은 실제로 쓰는 순간에만 맺으므로 시작 시 PING 만 끈다.
+    startup-check-enabled: false
 
 media:
   ffmpeg:
